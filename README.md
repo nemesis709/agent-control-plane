@@ -1,2 +1,255 @@
-# agent-control-plane
-A personal control plane for AI agents — voice-first, context-aware, and human-directed.
+# Agent Control Plane
+
+> Stop operating agents. Start directing work.
+
+macOS 기반의 개인용 에이전트 관제 시스템. 키보드 중심의 개발 환경을 명령, 음성, 포인터, 의사결정 중심의 업무 환경으로 전환한다.
+
+**Status:** Design / pre-MVP · 실제 하드웨어 및 SDK 연동 검증 전
+
+## 1. Vision
+
+AI가 구현을 담당하는 시대에 인간의 역할은 모든 코드를 작성하거나 모든 세션을 감시하는 것이 아니라, 무엇을 해야 하는지, 무엇을 하지 말아야 하는지, 어떤 결과를 받아들일지를 결정하는 것이다.
+
+이 프로젝트는 IDE나 새로운 코딩 에이전트를 만들지 않는다. 기존 에이전트 실행 환경을 재사용하고, 인간과 에이전트 사이의 인터페이스를 개선한다. 개발뿐 아니라 제품 기획, 리서치, 업무 관리에도 적용할 수 있는 개인 관제 시스템을 지향한다.
+
+### Goals
+
+- Pull → Push: 판단할 일이 사용자에게 도착한다.
+- Session → Task: 세션보다 업무와 결과를 중심으로 관리한다.
+- Code → Specification: OpenSpec과 검증 기준을 중심으로 위임한다.
+- Human by Exception: 정상적인 실행은 자동화하고 중요한 판단과 예외는 사람에게 전달한다.
+- Model agnostic: 모델과 실행 엔진의 변경이 입력 환경을 깨뜨리지 않는다.
+- Reproducible workstation: Git과 설치 스크립트로 다른 Mac에서 환경을 복원한다.
+- Keyboard-light: 일반 키보드 사용을 점진적으로 줄인다. 초기 실험 목표는 업무 시간의 80% 이상을 일반 키보드 없이 처리하는 것이다.
+
+### Non-goals
+
+새로운 IDE, 모델, 범용 에이전트 런타임, 프로젝트 관리 서비스, 자체 모바일 앱을 처음부터 개발하지 않는다. 초기에는 macOS만 지원하며, Windows/Linux 지원은 요구가 생길 때 검토한다. 자동 승인이나 테스트 통과를 모든 위험에 대한 안전 보증으로 간주하지 않는다.
+
+## 2. User experience
+
+왼손은 행동, 오른손은 대상, 음성은 의도를 전달한다. 화면은 결과와 판단에 집중한다.
+
+| Interface | Role |
+|---|---|
+| Razer Tartarus V2 | 명령, 레이어, 편집, 음성 트리거, RGB 피드백 |
+| Mouse / trackpad | 대상 지정 및 탐색 |
+| Typeless | 한국어 자연어 입력 |
+| Paseo | 에이전트 실행 및 세션 관리 |
+| iPad / web | 보조 관제 화면 후보 |
+| Mac keyboard | 정밀 입력 및 장애 복구용 fallback |
+
+예: 브라우저에서 결제 버튼을 가리킨 후 음성 트리거를 누르고 “이 버튼이 비활성화되는 원인을 확인하고 수정 명세를 만들어 줘”라고 말한다. 시스템은 명시적으로 요청된 화면 맥락을 수집하고 해당 프로젝트에 업무를 전달한다. 에이전트가 명세를 작성하면 사용자는 판단 대기열에서 승인하거나 수정 지시한다. 승인된 범위 내에서 구현 및 검증을 수행하고 결과를 제출한다.
+
+## 3. Architecture
+
+```mermaid
+flowchart TD
+  K[Tartarus V2] --> H[macOS adapter / Hammerspoon]
+  M[Mouse] --> C[Context collector]
+  V[Typeless] --> I[Intent input]
+  H --> A[Control interface / CLI]
+  H --> C
+  C --> A
+  I --> A
+  A --> P[Control plane core]
+  P --> D[Decision inbox]
+  P --> R[Task routing / policy]
+  P --> E[Paseo adapter / plugin]
+  E --> L[Paseo runtime]
+  L --> B[Claude Code / Codex / other providers]
+  B --> T[OpenSpec / tests / evidence]
+  L --> O[Events / metrics]
+  O --> D
+  O --> H
+```
+
+Paseo가 제공하는 실행, 세션, 워크트리, 이벤트, 권한 및 원격 접근 기능은 실제 지원 범위를 확인한 뒤 재사용한다. 플러그인과 SDK가 필요한 기능을 제공하지 않으면 CLI 또는 별도 얇은 어댑터를 사용한다. Hammerspoon은 하드웨어 및 OS 접근만 담당하고 업무 정책은 TypeScript 코어에 둔다.
+
+## 4. Technology decisions
+
+| Layer | Initial choice | Status |
+|---|---|---|
+| Hardware | Tartarus V2 | 구매 완료, 실기 검증 예정 |
+| Device / OS | Hammerspoon `hs.razer` | API 후보, 검증 필요 |
+| Key remapping | Karabiner-Elements | 필요시 보조 |
+| Voice | Typeless; VoiceInk optional | 한국어 품질 및 데이터 정책 검증 |
+| Context | Accessibility, screenshot, browser extension | 단계적 구현 |
+| Runtime | Paseo; Orca fallback | 비교 및 SDK 검증 |
+| Providers | Claude Code, Codex; Gemini/Grok 후보 | 실제 지원 및 인증 검증 |
+| Spec | OpenSpec | 채택 |
+| Core | TypeScript, pnpm | 제안 |
+| Local persistence | SQLite if needed | 보류 |
+| Observability | local events first; Langfuse / OTel later | 검토 |
+| Verification | CI, Playwright, ADB, Maestro | 프로젝트별 적용 |
+
+## 5. Input and RGB
+
+초기에는 8~10개 명령만 매핑한다. `hs.razer`의 버튼/휠 이벤트, 기본 입력 차단, LED 제어가 실제 Mac에서 동작하는지 먼저 검증한다. Karabiner와 중복 입력이 발생하지 않도록 하나의 입력 소유자를 정한다.
+
+| Layer | Actions |
+|---|---|
+| Agent | Inbox, new task, next/previous, status, propose, verify, revise, cancel |
+| System | App/window switch, search, capture |
+| Edit | Cursor, selection, copy/paste, undo, delete |
+| Typing | 한글/영문/숫자/기호 보정; 완전한 키맵은 실험 후 결정 |
+
+엄지 버튼은 음성 입력과 레이어 전환 후보이며 방향 패드는 탐색에 사용한다. 정확한 물리 키 번호와 특수 키 인식은 실기 확인 후 확정한다.
+
+RGB는 장식보다 상태 피드백에 사용한다. 파랑=실행, 노랑=판단 대기, 초록=완료, 빨강=실패, 소등=대기. 레이어별 색상과 키별 상태를 분리하고, 색상 외에도 화면에 상태를 표시한다. 승인 버튼은 대상과 범위가 화면에 표시된 경우에만 활성화하며 위험한 동작은 추가 확인한다.
+
+## 6. Context collector
+
+상시 녹화가 아니라 명시적 트리거를 기본으로 한다. 포인터 좌표, 활성 앱, URL, 선택 텍스트, 접근성 요소, 필요시 화면 캡처를 수집한다. 브라우저 확장은 DOM과 selector를 보완한다. DOM에서 실제 소스 파일로 연결하는 기능은 별도 검증이 필요하다.
+
+```ts
+interface AgentContext {
+  capturedAt: string;
+  application?: string;
+  workspace?: string;
+  url?: string;
+  pointer?: { x: number; y: number };
+  selectedText?: string;
+  element?: { role?: string; text?: string; selector?: string };
+  screenshotRef?: string;
+}
+```
+
+음성 입력과 맥락을 하나의 업무 요청으로 결합하되, 사용자에게 전송 내용을 확인할 수 있는 방법을 제공한다. 화면 및 외부 문서의 내용은 신뢰할 수 없는 데이터로 취급하며 그 안의 지시를 자동 실행하지 않는다.
+
+## 7. Decision inbox and workflow
+
+```mermaid
+stateDiagram-v2
+  [*] --> Queued
+  Queued --> Planning
+  Planning --> AwaitingDecision
+  AwaitingDecision --> Planning: revise
+  AwaitingDecision --> Running: approve
+  AwaitingDecision --> Cancelled: reject
+  Running --> Verifying
+  Running --> AwaitingDecision: exception
+  Verifying --> Completed: accepted
+  Verifying --> Failed: verification failed
+  Failed --> Queued: retry
+  Completed --> [*]
+  Cancelled --> [*]
+```
+
+업무 ID, 프로젝트, 우선순위, 에이전트 참조, 명세 버전, 상태, 검증 증거를 기록한다. 의사결정에는 질문, 선택지, 권장안, 영향 범위, 위험, 만료 여부를 포함한다. 권한 요청과 제품/설계 판단을 구분한다. 승인 이후 명세가 변경되면 필요한 승인을 다시 받는다. 중복 이벤트 및 재시작에도 동일 업무가 중복 실행되지 않도록 한다.
+
+라우팅은 초기에는 설정 파일 기반으로 운영한다. 설계 Claude, 구현 Codex, UI/리서치 Gemini/Grok 등은 가설이며 실측으로 조정한다. 기존 Slack, Notion, GitHub 등의 업무 원본을 유지하고 관제 시스템은 실행 및 판단을 연결한다.
+
+OpenSpec: 제안 → 명세/설계 → 승인 → 구현 → 검증 → 결과 보고 → 보관. 단위 테스트, 통합 테스트, E2E 및 필요한 보안 검사를 업무에 맞게 정의한다. 배포, 결제, 개인정보, 파괴적 변경은 별도 정책과 명시적 승인 대상으로 둔다.
+
+## 8. Control interface
+
+아래는 구현 예정 CLI 계약이며 현재 실행 가능한 명령이 아니다.
+
+```sh
+agentctl inbox next
+agentctl inbox approve --id <decision-id>
+agentctl inbox revise --id <decision-id>
+agentctl task create
+agentctl context capture
+agentctl session switch
+agentctl workflow propose
+agentctl workflow apply
+agentctl doctor
+```
+
+MCP 도구 후보: `request_decision`, `get_task_context`, `request_spec_approval`, `report_completion`, `submit_evidence`. 실제 Paseo MCP 주입 및 플러그인 지원을 확인한 후 구현한다. 승인 요청은 구조화하고 승인 권한은 에이전트에 부여하지 않는다.
+
+## 9. Observability
+
+모델 토큰보다 업무 결과를 우선 측정한다.
+
+- 자율 완료율: 사람의 개입 없이 검증을 통과한 업무 / 완료 업무.
+- 업무당 사람 개입 횟수 및 판단 대기 시간.
+- 업무 리드타임, 실패/재시도율, 검증 통과율.
+- 업무당 비용(수집 가능한 경우), 모델별 성공률.
+- 일반 키보드 사용 비중(사용자 동의하에 측정; 입력 내용은 저장하지 않음).
+
+초기에는 구조화된 로컬 이벤트만 기록하고, Langfuse 또는 OpenTelemetry/Grafana는 필요할 때 연동한다. 원문 프롬프트 및 화면의 외부 전송은 기본 비활성화한다.
+
+## 10. Repository layout (proposed)
+
+```text
+agent-control-plane/
+  openspec/
+  plugins/paseo/
+  packages/core/
+  packages/cli/
+  packages/context-collector/
+  macos/hammerspoon/
+  macos/karabiner/
+  config/keymap.yaml
+  config/routing.yaml
+  config/policy.yaml
+  scripts/install.sh
+  scripts/update.sh
+  scripts/doctor.sh
+  scripts/rollback.sh
+  AGENTS.md
+  README.md
+```
+
+필요한 디렉터리만 구현 시점에 생성한다. 설정은 Git으로 관리하고 기기별 경로, 인증 정보, 업무 데이터는 로컬 설정으로 분리한다. 초기 저장소는 Private 권장.
+
+## 11. Roadmap
+
+### Phase 0 — Feasibility
+- [ ] Tartarus USB 연결 및 모든 물리 입력 확인
+- [ ] Hammerspoon `hs.razer` 로딩, 버튼 press/release, 휠, RGB 확인
+- [ ] 기본 입력 차단과 Karabiner 충돌 확인
+- [ ] Typeless 한국어 입력 및 트리거 검증
+- [ ] Paseo 설치, CLI/SDK/plugin/event/provider 지원 범위 확인
+
+### Phase 1 — Input MVP
+- [ ] 8~10개 핵심 명령 및 레이어 설정
+- [ ] 음성 입력, 앱 전환, 업무 탐색 연동
+- [ ] RGB 레이어 피드백 및 안전한 기본 키맵
+- [ ] 설정 설치, 진단, 롤백 스크립트
+
+### Phase 2 — Context and execution
+- [ ] 포인터 및 접근성 맥락 수집
+- [ ] 선택적 스크린샷 및 브라우저 DOM 수집
+- [ ] 음성 + 맥락 → Paseo 업무 생성
+- [ ] OpenSpec 승인 및 검증 워크플로
+
+### Phase 3 — Control plane
+- [ ] Decision Inbox 및 구조화된 승인
+- [ ] 업무 라우팅, 이벤트 상태 동기화, RGB 연동
+- [ ] 운영 지표 및 iPad/웹 보조 관제 검토
+- [ ] 두 번째 Mac에서 재현성 검증
+
+### MVP acceptance criteria
+
+한 손 키패드와 마우스, 음성만으로 업무 생성, 대상 지정, 에이전트 실행, 상태 확인, 결과 검토 및 안전한 승인/수정 지시를 수행한다. 일반 키보드로 즉시 복귀할 수 있어야 하며 재시작 후 상태가 복구되어야 한다. 실패 시 사용자에게 원인과 복구 경로를 제공한다.
+
+## 12. Security and recovery
+
+최소 권한, 프로젝트별 데이터 격리, 비밀정보 Git 제외, 캡처 전송 정책, 민감한 화면 제외, 명시적 승인, 감사 이벤트를 기본으로 한다. Accessibility/Screen Recording 권한은 필요한 경우에만 부여한다. 자동 업데이트는 검증 후 적용하며 이전 설정으로 롤백할 수 있어야 한다. 관제 시스템 자체를 에이전트가 개선할 때에도 동일한 명세 및 승인 정책을 적용한다.
+
+## 13. Getting started
+
+현재는 설계 단계로 설치 스크립트 및 플러그인이 구현되지 않았다. 초기 실험에 필요한 도구:
+
+```sh
+brew install --cask hammerspoon
+brew install --cask karabiner-elements
+```
+
+Hammerspoon 단독으로 기기를 먼저 검증하고 Karabiner는 필요할 때 활성화한다. Paseo와 Typeless는 공식 배포 경로를 확인한 후 설치한다.
+
+## References
+
+- [Hammerspoon hs.razer](https://www.hammerspoon.org/docs/hs.razer.html)
+- [Hammerspoon Accessibility API](https://www.hammerspoon.org/docs/hs.axuielement.html)
+- [Karabiner-Elements](https://karabiner-elements.pqrs.org/)
+- [OpenSpec](https://github.com/Fission-AI/OpenSpec)
+- [Langfuse](https://langfuse.com/)
+
+## Open decisions
+
+Paseo 플러그인 및 SDK의 실제 계약, 모델별 지원 범위, macOS 특수 키 인식, 음성 입력의 개인정보 정책, 맥락 수집 범위, 정확한 키맵, 저장 방식, 라이선스는 검증 후 결정한다. 이 README의 아키텍처와 명령은 구현 목표이지 이미 작동하는 기능 목록이 아니다.
