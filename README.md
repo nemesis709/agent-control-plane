@@ -8,6 +8,30 @@ English | [한국어](README.ko.md) · [MIT License](LICENSE)
 
 **Status: Design / pre-MVP.** The architecture below describes intended behavior, not a working product. Hardware and runtime integrations are pending validation.
 
+## Scope boundary — complement, never replace the runtime
+
+Our product is a human–agent work interface, not another agent orchestrator or IDE. Paseo/Orca remain responsible for agent execution, sessions, worktrees, model/harness configuration, terminals, code/diff views and their existing remote access. Reuse their capabilities through thin adapters; do not replicate them.
+
+We own task intake, voice intent, physical controls, pointer context, delegation policy and the decision inbox. Track only task-level state and references to runtime sessions. Prefer deep links to existing runtime interfaces over rebuilding them.
+
+### Extensibility and presentation
+
+Define narrow TaskSource, ExecutionProvider, ContextProvider and ControlSurface contracts as needed. MCP, webhooks and polling are candidate intake transports; connector manifests and a configuration GUI are later options, not a marketplace commitment. A2UI is a candidate for dynamic decision cards and result reports, subject to renderer validation. Keep policy enforcement and approval validation in the core, independent of agent-generated UI. Fixed UI handles navigation and settings.
+
+### Scope gate
+
+Before adding a feature, ask whether the runtime already provides it, whether it reduces human effort, whether it remains useful across runtime changes, and whether it helps humans focus on decisions. Reuse existing runtime features; reject or defer features that do not advance this purpose.
+
+### MVP priorities
+
+- P0: Tartarus input/RGB, voice input, pointer context, delegation to Paseo.
+- P1: Decision Inbox and an A2UI feasibility experiment.
+- P2: Generic MCP intake and connector configuration UI, only after validating the core workflow.
+- Deferred: native mobile apps, remote access infrastructure, connector marketplace. Tailscale may later provide private connectivity without a custom relay.
+- Excluded: own agent runtime, IDE, session/worktree manager and terminal.
+
+Measure human interventions, human time per task, decision latency and safely delegated work, not the number of agents or supported models.
+
 ## Why?
 
 Coding agents can implement software, but managing their sessions, supplying context, reviewing plans, and responding to interruptions still requires constant attention. What if your workstation were designed around directing work instead of typing code?
