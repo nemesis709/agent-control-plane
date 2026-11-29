@@ -1,0 +1,38 @@
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+config/local/
+.local/
+secrets/
+*.pem
+*.key
+
+# Agent runtime data (never commit real work context)
+.runtime/
+data/
+captures/
+screenshots/
+transcripts/
+sessions/
+logs/
+*.log
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# OS and editor
+.DS_Store
+.idea/
+.vscode/
