@@ -77,7 +77,8 @@ local slotTarget = {} -- button -> agent id the slot opens, refreshed by poll
 local slotPending = {} -- button -> descendant agent ids waiting for a decision
 local visibleSession -- defined with the quick replies below
 local SLOT_SETTINGS = "agentControlPlane.slots"
-local pins = hs.settings.get(SLOT_SETTINGS) or {} -- button -> agent id
+local pins = hs.settings.get(SLOT_SETTINGS) or {} -- button -> agent id, or EMPTY
+local EMPTY = "none" -- a slot the user cleared: no pin and no lead fallback
 local blinking = {} -- key -> true while a blink runs
 local sessionOrder = {} -- agent ids for Paseo session cycling, refreshed by poll
 local currentSession = nil -- last agent opened from here
@@ -409,6 +410,8 @@ function M.poll()
 
       for _, slot in ipairs(M.config.slots) do
         local id = pins[slot.button]
+        local cleared = id == EMPTY
+        if cleared then id = nil end
         if id and not byId[id] then
           pins[slot.button] = nil
           hs.settings.set(SLOT_SETTINGS, pins)
@@ -416,7 +419,7 @@ function M.poll()
           id = nil
         end
         local lead = leadByButton[slot.button]
-        if not id and lead then
+        if not id and lead and not cleared then
           for _, agent in ipairs(agents) do
             if hasLabel(agent, "role", "lead") and hasLabel(agent, "hq", lead.hq)
               and byId[agent.id] then
@@ -436,7 +439,7 @@ function M.poll()
           end
         end
         if id then add(byId[id]) end
-        if id and lead and not pins[slot.button] then
+        if id and lead and pins[slot.button] == nil then
           for _, agent in ipairs(agents) do
             if byId[agent.id] and hasLabel(agent, "hq", lead.hq) then add(agent) end
           end
@@ -542,19 +545,22 @@ local function blink(key, color, times)
   end)
 end
 
--- Hold toggles: the pinned session on screen is unpinned, another session on
--- screen replaces the pin, and with no session on screen the pin is removed.
+-- Hold toggles: holding on another session pins it; holding on the slot's own
+-- session, or outside Paseo, clears the slot completely (no lead fallback).
 local function holdSlot(slot)
   local agentId = visibleSession()
-  if agentId and pins[slot.button] ~= agentId then
+  local target = slotTarget[slot.button]
+  if agentId and agentId ~= target then
     pins[slot.button] = agentId
     hs.settings.set(SLOT_SETTINGS, pins)
+    slotTarget[slot.button] = agentId
     log("slot=" .. slot.button .. " pinned")
     blink(slot.key, { red = 1, green = 1, blue = 1, alpha = 1 }, 3)
-  elseif pins[slot.button] then
-    pins[slot.button] = nil
+  elseif target then
+    pins[slot.button] = EMPTY
     hs.settings.set(SLOT_SETTINGS, pins)
-    log("slot=" .. slot.button .. " unpinned")
+    slotTarget[slot.button] = nil
+    log("slot=" .. slot.button .. " cleared")
     blink(slot.key, { red = 1, green = 0, blue = 0, alpha = 1 }, 3)
   else
     notice("꽂을 세션을 Paseo에서 먼저 열어줘")
