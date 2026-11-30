@@ -28,6 +28,19 @@ M.config = {
   inboxButton = "Mode",
   pollSeconds = 3,
   serverId = nil, -- Paseo server id for deep links (paseo://h/<server>/agent/<id>)
+  -- Keys 11-14 are a scale of agreement: 11 no (0), 12 unsure (0.5),
+  -- 13 yes (1), 14 no basis to judge (NaN).
+  -- Quick replies typed into the Paseo session on screen: button -> text.
+  quickReplies = {
+    ["12"] = "판단이 안 서. 선택지와 장단점을 비교해서 다시 제안해",
+    ["14"] = "판단할 근거가 없어. 확인해서 근거와 함께 짧게 보고해",
+  },
+  -- Decision keys: answer a pending permission of the session on screen, or
+  -- send the text when there is none.
+  decisions = {
+    ["11"] = { permit = "deny", text = "반대. 그 방법은 하지 말고 멈춰" },
+    ["13"] = { permit = "allow", text = "동의. 그대로 진행해" },
+  },
 }
 
 local probe = nil
@@ -37,6 +50,7 @@ local polling = false
 local lastKeyStates = {}
 local leadAgents = {} -- hq -> agent id, refreshed by poll
 local pendingAgentId = nil -- first agent with a pending permission, refreshed by poll
+local pendingRequests = {} -- latest paseo permit ls --json, refreshed by poll
 local sessionOrder = {} -- agent ids for Paseo session cycling, refreshed by poll
 local currentSession = nil -- last agent opened from here
 local firstSeen = {} -- agent id -> first-seen counter, keeps session order stable
@@ -81,6 +95,22 @@ local function paseo(args, onDone)
   end
 end
 
+-- Small notice at the bottom of the screen, used only when something needs
+-- attention (a failure or a key that cannot act). Success shows no notice.
+local noticeStyle = {
+  textSize = 14,
+  radius = 8,
+  atScreenEdge = 2,
+  fadeInDuration = 0.1,
+  fadeOutDuration = 0.2,
+  strokeColor = { white = 0, alpha = 0 },
+  fillColor = { white = 0.1, alpha = 0.85 },
+}
+
+local function notice(message)
+  hs.alert.show(message, noticeStyle, 1.5)
+end
+
 local function oneLine(text, limit)
   local line = text:gsub("%s+", " ")
   return line:sub(1, limit)
@@ -100,7 +130,7 @@ local function createTask(project, prompt)
     prompt,
   }
   paseo(args, function(ok)
-    hs.alert.show(ok and ("작업을 보냈어: " .. project.name) or "작업을 만들지 못했어")
+    if not ok then notice("작업을 만들지 못했어") end
     if ok then M.poll() end
   end)
 end
@@ -108,11 +138,11 @@ end
 local function sendToLead(lead, prompt)
   local agentId = leadAgents[lead.hq]
   if not agentId then
-    hs.alert.show(lead.name .. "를 찾지 못했어")
+    notice(lead.name .. "를 찾지 못했어")
     return
   end
   paseo({ "send", "--no-wait", "--behavior", "queue", agentId, prompt }, function(ok)
-    hs.alert.show(ok and (lead.name .. "에게 보냈어") or (lead.name .. "에게 보내지 못했어"))
+    if not ok then notice(lead.name .. "에게 보내지 못했어") end
     if ok then M.poll() end
   end)
 end
@@ -139,7 +169,7 @@ local function openPrompt(target)
       if not choice or not currentTarget then return end
       local prompt = chooser:query() or ""
       if prompt:match("^%s*$") then
-        hs.alert.show("보낼 내용이 없어")
+        notice("보낼 내용이 없어")
         return
       end
       if currentTarget.kind == "lead" then
@@ -161,7 +191,7 @@ end
 function M.newTask()
   local project = M.config.projects[1]
   if not project then
-    hs.alert.show("projects 설정이 비어 있어")
+    notice("projects 설정이 비어 있어")
     return
   end
   openPrompt({ kind = "project", item = project })
@@ -171,7 +201,7 @@ end
 -- buildAgentDeepLink: paseo://h/<serverId>/agent/<agentId>.
 function M.openAgent(agentId)
   if not M.config.serverId then
-    hs.alert.show("serverId 설정이 비어 있어")
+    notice("serverId 설정이 비어 있어")
     return
   end
   hs.urlevent.openURL("paseo://h/" .. hs.http.encodeForQuery(M.config.serverId)
@@ -199,7 +229,7 @@ end
 function M.talkToLead(lead)
   local agentId = leadAgents[lead.hq]
   if not agentId then
-    hs.alert.show(lead.name .. "를 찾지 못했어")
+    notice(lead.name .. "를 찾지 못했어")
     return
   end
   currentSession = agentId
@@ -257,6 +287,7 @@ function M.poll()
       if agents == nil then return end
       local permissions = okPermits and decodeList(permitsOut) or {}
       pendingAgentId = permissions[1] and permissions[1].agentId or nil
+      pendingRequests = permissions
 
       -- Session order: leads first (config order), then the other open agents
       -- grouped by workspace. Within a workspace an agent keeps the position it
@@ -316,11 +347,64 @@ function M.poll()
   end)
 end
 
+-- Quick replies ---------------------------------------------------------------
+
+local function paseoIsFront()
+  local app = hs.application.frontmostApplication()
+  return app and app:name() == "Paseo"
+end
+
+-- Types the text into the session on screen and sends it. Works only while
+-- Paseo is frontmost, so the recipient is the session the user is looking at.
+function M.quickReply(text)
+  if not paseoIsFront() then
+    notice("Paseo 화면에서만 보낼 수 있어")
+    return
+  end
+  local saved = hs.pasteboard.getContents()
+  hs.pasteboard.setContents(text)
+  hs.eventtap.keyStroke({ "cmd" }, "v", 0)
+  hs.timer.doAfter(0.15, function()
+    hs.eventtap.keyStroke({}, "return", 0)
+    hs.timer.doAfter(0.3, function()
+      if saved then hs.pasteboard.setContents(saved) end
+    end)
+  end)
+  log("quick reply sent")
+end
+
+-- Answers the pending permission of the session opened from the keypad when
+-- that session is on screen; otherwise sends the decision as a reply.
+function M.decide(decision)
+  if not paseoIsFront() then
+    notice("Paseo 화면에서만 할 수 있어")
+    return
+  end
+  local request = nil
+  for _, item in ipairs(pendingRequests) do
+    if currentSession and item.agentId == currentSession then
+      request = item
+      break
+    end
+  end
+  if not request then
+    M.quickReply(decision.text)
+    return
+  end
+  paseo({ "permit", decision.permit, request.agentId, request.id }, function(ok)
+    local verb = decision.permit == "allow" and "허용" or "거부"
+    if not ok then notice(verb .. "하지 못했어") end
+    log("permit " .. decision.permit .. " ok=" .. tostring(ok))
+    if ok then M.poll() end
+  end)
+end
+
 -- Inbox ---------------------------------------------------------------------
 
 -- Jumps to the agent waiting for a decision, or brings Paseo forward.
 function M.openInbox()
   if pendingAgentId then
+    currentSession = pendingAgentId
     M.openAgent(pendingAgentId)
   else
     hs.application.launchOrFocus("Paseo")
@@ -336,6 +420,16 @@ function M.start(tartarusProbe, options)
   end
   probe.buttonHandlers[M.config.inboxButton] = function(action)
     if action == "pressed" then M.openInbox() end
+  end
+  for button, decision in pairs(M.config.decisions) do
+    probe.buttonHandlers[button] = function(action)
+      if action == "pressed" then M.decide(decision) end
+    end
+  end
+  for button, text in pairs(M.config.quickReplies) do
+    probe.buttonHandlers[button] = function(action)
+      if action == "pressed" then M.quickReply(text) end
+    end
   end
   for _, lead in ipairs(M.config.leads) do
     probe.buttonHandlers[lead.button] = function(action)
