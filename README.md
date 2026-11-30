@@ -141,7 +141,8 @@ Keypad (Hammerspoon modules in `macos/hammerspoon/`):
 | 01, 02 | Open the secretary or Moonshot lead in Paseo; the key colour shows that lead's state |
 | Mode | Open the agent waiting for a decision, or bring Paseo forward |
 | 07 | Experimental: prompt window that creates a standalone task (`acp=task`). Its purpose overlaps with talking to a lead |
-| 11–14 | Agreement scale for the session on screen: 11 no, 12 unsure, 13 yes, 14 no basis to judge. 11 and 13 deny or allow the session's pending permission when it has one; otherwise each key types a fixed reply into Paseo |
+| 11–14 | Agreement scale for the session on screen: 11 no, 12 unsure, 13 yes, 14 no basis to judge. 11 and 13 deny or allow the session's pending permission when it has one; otherwise each key sends a fixed reply. The session on screen is found from the Paseo window title, which is the session name, and replies go through `paseo send` so the input box is never touched |
+| 15 | Close window or tab (Cmd+W) |
 | 20 (thumb) | Push-to-talk dictation |
 | 16–19 | Mission Control, Esc, app switch, Return |
 | Wheel | Scrolls like the trackpad (natural scrolling applied) |
@@ -156,6 +157,8 @@ Verified Paseo facts:
 - A new workspace's parent is the agent that created it (`PASEO_AGENT_ID`), not `PASEO_WORKSPACE_ID`. Create HQs without the variable and department workspaces from the HQ lead.
 - Claude leads in the default mode ask permission for shell commands with variables; those requests turn the lead's key yellow. `paseo permit allow <agentId> <requestId>` resolves them (used from key 13).
 - Claude Code stores memory per folder and replaces non-ASCII characters with `-`, so two Korean folder names of the same length share one memory. HQ folders use ASCII names; titles stay Korean.
+
+The keypad runs the paseo CLI with a minimal environment: `PASEO_*` variables inherited from an agent terminal made keypad messages appear to come from that agent. Factory key output is suppressed as soon as the device attaches.
 
 Known issues: `hs.reload()` twice left Hammerspoon hung or broken, so restart the app instead. Calling `print` inside `hs -c` commands raised IPC errors, so the modules log to `/tmp/tartarus-probe.log` only. Paseo session cycling with the thumbstick works but is hard to predict.
 

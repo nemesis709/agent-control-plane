@@ -51,6 +51,7 @@ local lastKeyStates = {}
 local leadAgents = {} -- hq -> agent id, refreshed by poll
 local pendingAgentId = nil -- first agent with a pending permission, refreshed by poll
 local pendingRequests = {} -- latest paseo permit ls --json, refreshed by poll
+local lastAgents = {} -- latest paseo ls -g --json, refreshed by poll
 local sessionOrder = {} -- agent ids for Paseo session cycling, refreshed by poll
 local currentSession = nil -- last agent opened from here
 local firstSeen = {} -- agent id -> first-seen counter, keeps session order stable
@@ -81,6 +82,19 @@ local function log(message)
   end
 end
 
+-- Environment for the paseo CLI. Only these variables are passed, so PASEO_*
+-- variables inherited from whatever launched Hammerspoon (for example an agent
+-- terminal) cannot make the keypad act as that agent. Messages then come from
+-- the person, and new tasks have no parent agent.
+local function cliEnvironment()
+  local env = {}
+  for _, name in ipairs({ "HOME", "USER", "LOGNAME", "PATH", "SHELL", "TMPDIR", "LANG", "LC_ALL" }) do
+    env[name] = os.getenv(name)
+  end
+  env.PATH = env.PATH or "/usr/bin:/bin:/usr/sbin:/sbin"
+  return env
+end
+
 -- Runs the paseo CLI asynchronously and passes stdout to onDone(ok, stdout).
 local function paseo(args, onDone)
   local task = hs.task.new(M.config.paseoPath, function(exitCode, stdout, stderr)
@@ -89,6 +103,7 @@ local function paseo(args, onDone)
     end
     if onDone then onDone(exitCode == 0, stdout) end
   end, args)
+  if task then task:setEnvironment(cliEnvironment()) end
   if not task or not task:start() then
     log("error could not start paseo")
     if onDone then onDone(false, nil) end
@@ -288,6 +303,7 @@ function M.poll()
       local permissions = okPermits and decodeList(permitsOut) or {}
       pendingAgentId = permissions[1] and permissions[1].agentId or nil
       pendingRequests = permissions
+      lastAgents = agents
 
       -- Session order: leads first (config order), then the other open agents
       -- grouped by workspace. Within a workspace an agent keeps the position it
@@ -354,35 +370,50 @@ local function paseoIsFront()
   return app and app:name() == "Paseo"
 end
 
--- Types the text into the session on screen and sends it. Works only while
--- Paseo is frontmost, so the recipient is the session the user is looking at.
-function M.quickReply(text)
-  if not paseoIsFront() then
-    notice("Paseo 화면에서만 보낼 수 있어")
-    return
+-- The Paseo window title is the name of the session on screen. Returns that
+-- session's agent id when exactly one open agent has that name.
+local function visibleSession()
+  if not paseoIsFront() then return nil end
+  local app = hs.application.get("Paseo")
+  local window = app and app:focusedWindow()
+  local title = window and window:title()
+  if not title or title == "" then return nil end
+  local match = nil
+  for _, agent in ipairs(lastAgents) do
+    if agent.name == title and agent.status ~= "closed" then
+      if match then return nil end -- ambiguous name
+      match = agent.id
+    end
   end
-  local saved = hs.pasteboard.getContents()
-  hs.pasteboard.setContents(text)
-  hs.eventtap.keyStroke({ "cmd" }, "v", 0)
-  hs.timer.doAfter(0.15, function()
-    hs.eventtap.keyStroke({}, "return", 0)
-    hs.timer.doAfter(0.3, function()
-      if saved then hs.pasteboard.setContents(saved) end
-    end)
-  end)
-  log("quick reply sent")
+  return match
 end
 
--- Answers the pending permission of the session opened from the keypad when
--- that session is on screen; otherwise sends the decision as a reply.
+-- Sends the text to the session on screen through the CLI, so whatever is in
+-- the input box is never mixed in. Queued behind a running turn.
+function M.quickReply(text)
+  local agentId = visibleSession()
+  if not agentId then
+    notice("어느 세션인지 모르겠어. Paseo에서 세션을 열어줘")
+    return
+  end
+  paseo({ "send", "--no-wait", "--behavior", "queue", agentId, text }, function(ok)
+    if not ok then notice("보내지 못했어") end
+    log("quick reply ok=" .. tostring(ok))
+    if ok then M.poll() end
+  end)
+end
+
+-- Answers the pending permission of the session on screen; otherwise sends
+-- the decision as a reply to that session.
 function M.decide(decision)
-  if not paseoIsFront() then
-    notice("Paseo 화면에서만 할 수 있어")
+  local agentId = visibleSession()
+  if not agentId then
+    notice("어느 세션인지 모르겠어. Paseo에서 세션을 열어줘")
     return
   end
   local request = nil
   for _, item in ipairs(pendingRequests) do
-    if currentSession and item.agentId == currentSession then
+    if item.agentId == agentId then
       request = item
       break
     end

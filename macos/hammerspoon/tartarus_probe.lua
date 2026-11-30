@@ -90,6 +90,7 @@ end
 
 M.systemActions = {
   ["Scroll Wheel"] = scrollWheel,
+  ["15"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
   ["16"] = onPress(function() hs.spaces.toggleMissionControl() end),
   ["17"] = onPress(function() hs.eventtap.keyStroke({}, "escape") end),
   ["18"] = appSwitch,
@@ -114,10 +115,15 @@ local function onButton(_, buttonName, buttonAction)
   end
 end
 
+-- Suppress factory key output as soon as the device attaches, so keys never
+-- type their default characters (key 13 types "s", or "ㄴ" in Korean input).
+M.suppressOnAttach = true
+
 local function attach(device)
   M.device = device
   device:callback(onButton)
   log("connected name=" .. tostring(device:name()))
+  if M.suppressOnAttach then M.suppress(true) end
 end
 
 local function onDiscovery(connected, device)
