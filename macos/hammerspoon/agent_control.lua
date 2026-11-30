@@ -10,9 +10,9 @@
 -- Paseo stays the runtime: this module only sends prompts through the paseo CLI
 -- and polls agent state. Approvals happen in Paseo's own UI.
 --
--- Leads are HQ lead agents labelled role=lead and hq=<name>. Their key sends a
--- message to the lead (paseo send). The new-task key creates a standalone task
--- labelled acp=task (paseo run).
+-- Keys 1-5 are session slots. A slot opens its pinned session, or for a lead
+-- button the HQ lead labelled role=lead and hq=<name>. The new-task key creates
+-- a standalone task labelled acp=task (paseo run).
 
 local M = {}
 
@@ -39,9 +39,14 @@ M.config = {
   newTaskButton = "7",
   newTaskKey = 7,
   inboxButton = nil, -- Mode stays free for layer switching
-  -- Wildcard slots: hold a key for holdSeconds to pin the session on screen,
-  -- tap it to open the pinned session.
-  slots = { { button = "3", key = 3 }, { button = "4", key = 4 }, { button = "5", key = 5 } },
+  -- Session slots on keys 1-5. Hold a key for holdSeconds to pin the session
+  -- on screen (or unpin it); tap to open the pinned session, and tap again to
+  -- step through its descendants that wait for a decision. A slot whose button
+  -- matches a lead falls back to that lead when nothing is pinned.
+  slots = {
+    { button = "1", key = 1 }, { button = "2", key = 2 }, { button = "3", key = 3 },
+    { button = "4", key = 4 }, { button = "5", key = 5 },
+  },
   holdSeconds = 1,
   pollSeconds = 3,
   serverId = nil, -- Paseo server id for deep links (paseo://h/<server>/agent/<id>)
@@ -65,11 +70,11 @@ local pollTimer = nil
 local workspaceTimer = nil
 local polling = false
 local lastKeyStates = {}
-local leadAgents = {} -- hq -> agent id, refreshed by poll
 local pendingAgentId = nil -- first agent with a pending permission, refreshed by poll
 local pendingRequests = {} -- latest paseo permit ls --json, refreshed by poll
 local lastAgents = {} -- latest paseo ls -g --json, refreshed by poll
-local hqPending = {} -- hq -> agent ids in that HQ waiting for a decision
+local slotTarget = {} -- button -> agent id the slot opens, refreshed by poll
+local slotPending = {} -- button -> descendant agent ids waiting for a decision
 local visibleSession -- defined with the quick replies below
 local SLOT_SETTINGS = "agentControlPlane.slots"
 local pins = hs.settings.get(SLOT_SETTINGS) or {} -- button -> agent id
@@ -176,27 +181,15 @@ local function createTask(project, prompt)
   end)
 end
 
-local function sendToLead(lead, prompt)
-  local agentId = leadAgents[lead.hq]
-  if not agentId then
-    notice(lead.name .. "를 찾지 못했어")
-    return
-  end
-  paseo({ "send", "--no-wait", "--behavior", "steer", agentId, prompt }, function(ok)
-    if not ok then notice(lead.name .. "에게 보내지 못했어") end
-    if ok then M.poll() end
-  end)
-end
-
 -- Prompt window ---------------------------------------------------------------
 
 local chooser = nil
-local currentTarget = nil -- { kind = "project" | "lead", item = ... }
+local currentTarget = nil -- { kind = "project", item = project }
 
 local function choicesFor(query)
   local target = currentTarget
   local name = target.item.name
-  local hint = target.kind == "lead" and "대장에게 보내기" or "새 작업 만들기"
+  local hint = "새 작업 만들기"
   return { {
     text = (query ~= "" and ("보내기: " .. query)) or ("(비어 있음) → " .. name),
     subText = name .. " · " .. hint,
@@ -213,11 +206,7 @@ local function openPrompt(target)
         notice("보낼 내용이 없어")
         return
       end
-      if currentTarget.kind == "lead" then
-        sendToLead(currentTarget.item, prompt)
-      else
-        createTask(currentTarget.item, prompt)
-      end
+      createTask(currentTarget.item, prompt)
     end)
     chooser:queryChangedCallback(function(query)
       chooser:choices(choicesFor(query))
@@ -266,33 +255,42 @@ function M.cycleSession(delta)
   M.openAgent(currentSession)
 end
 
--- A lead key opens that HQ's lead in Paseo. Pressed again while the lead (or
--- a waiting session) is on screen, it moves to the next session in the HQ that
--- waits for a decision, so the user lands on the lead first and then on the
--- decisions below it.
-function M.talkToLead(lead)
-  local leadId = leadAgents[lead.hq]
-  if not leadId then
-    notice(lead.name .. "를 찾지 못했어")
+-- Opens a slot's session. Pressed again while that session (or one of its
+-- waiting descendants) is on screen, it steps to the next descendant that waits
+-- for a decision and finally back to the session itself.
+function M.openSlot(button)
+  local target = slotTarget[button]
+  if not target then
+    notice("이 키에는 세션이 없어. 세션을 열고 길게 눌러 꽂아줘")
     return
   end
-  local pending = hqPending[lead.hq] or {}
+  local pending = slotPending[button] or {}
   local onScreen = visibleSession and visibleSession() or nil
-  local target = leadId
+  local nextId = target
   if #pending > 0 and onScreen then
-    if onScreen == leadId then
-      target = pending[1]
+    if onScreen == target then
+      nextId = pending[1]
     else
       for i, id in ipairs(pending) do
         if id == onScreen then
-          target = pending[i + 1] or leadId
+          nextId = pending[i + 1] or target
           break
         end
       end
     end
   end
-  currentSession = target
-  M.openAgent(target)
+  currentSession = nextId
+  M.openAgent(nextId)
+end
+
+-- Slot targets and waiting descendants, for inspection from hs -c.
+function M.slotState()
+  return { targets = slotTarget, pending = slotPending }
+end
+
+-- Kept for the thumbstick: opens the slot of a configured lead.
+function M.talkToLead(lead)
+  if lead then M.openSlot(lead.button) end
 end
 
 -- State polling -------------------------------------------------------------
@@ -392,43 +390,67 @@ function M.poll()
       end
       render(M.config.newTaskKey, stateOf(tasks, permissions))
 
-      -- A lead key opens the HQ lead (role=lead) and shows the state of the
-      -- whole HQ: the lead and every agent below it with the same hq label
-      -- (department leads use role=dept).
-      for _, lead in ipairs(M.config.leads) do
-        local hqAgents = {}
-        leadAgents[lead.hq] = nil
-        for _, agent in ipairs(agents) do
-          if hasLabel(agent, "hq", lead.hq) and agent.status ~= "closed" then
-            table.insert(hqAgents, agent)
-            if hasLabel(agent, "role", "lead") then
-              leadAgents[lead.hq] = leadAgents[lead.hq] or agent.id
-            end
+      -- Slots: each colours by its session plus every descendant, found
+      -- through the paseo.parent-agent-id label. Lead fallbacks also include
+      -- agents carrying the lead's hq label.
+      local byId, children = {}, {}
+      for _, agent in ipairs(agents) do
+        if agent.status ~= "closed" then
+          byId[agent.id] = agent
+          local parent = type(agent.labels) == "table" and agent.labels["paseo.parent-agent-id"]
+          if parent then
+            children[parent] = children[parent] or {}
+            table.insert(children[parent], agent)
           end
         end
-        hqPending[lead.hq] = {}
-        for _, agent in ipairs(hqAgents) do
-          if waitsForPermission(agent.id, permissions) then
-            table.insert(hqPending[lead.hq], agent.id)
-          end
-        end
-        render(lead.key, stateOf(hqAgents, permissions))
       end
+      local leadByButton = {}
+      for _, lead in ipairs(M.config.leads) do leadByButton[lead.button] = lead end
 
-      -- Wildcard slots: colour by the pinned session; free slots whose session
-      -- is gone (closed or archived).
-      local byId = {}
-      for _, agent in ipairs(agents) do byId[agent.id] = agent end
       for _, slot in ipairs(M.config.slots) do
         local id = pins[slot.button]
-        local agent = id and byId[id]
-        if id and (not agent or agent.status == "closed") then
+        if id and not byId[id] then
           pins[slot.button] = nil
           hs.settings.set(SLOT_SETTINGS, pins)
           log("slot=" .. slot.button .. " freed")
-          agent = nil
+          id = nil
         end
-        render(slot.key, agent and stateOf({ agent }, permissions) or "idle")
+        local lead = leadByButton[slot.button]
+        if not id and lead then
+          for _, agent in ipairs(agents) do
+            if hasLabel(agent, "role", "lead") and hasLabel(agent, "hq", lead.hq)
+              and byId[agent.id] then
+              id = agent.id
+              break
+            end
+          end
+        end
+        slotTarget[slot.button] = id
+
+        local family, inFamily = {}, {}
+        local function add(agent)
+          if agent and not inFamily[agent.id] then
+            inFamily[agent.id] = true
+            table.insert(family, agent)
+            for _, child in ipairs(children[agent.id] or {}) do add(child) end
+          end
+        end
+        if id then add(byId[id]) end
+        if id and lead and not pins[slot.button] then
+          for _, agent in ipairs(agents) do
+            if byId[agent.id] and hasLabel(agent, "hq", lead.hq) then add(agent) end
+          end
+        end
+        slotPending[slot.button] = {}
+        for _, agent in ipairs(family) do
+          if agent.id ~= id and waitsForPermission(agent.id, permissions) then
+            table.insert(slotPending[slot.button], agent.id)
+          end
+        end
+        if id and waitsForPermission(id, permissions) then
+          table.insert(slotPending[slot.button], 1, id)
+        end
+        render(slot.key, #family > 0 and stateOf(family, permissions) or "idle")
       end
     end)
   end)
@@ -540,11 +562,7 @@ local function holdSlot(slot)
 end
 
 local function tapSlot(slot)
-  local agentId = pins[slot.button]
-  if agentId then
-    currentSession = agentId
-    M.openAgent(agentId)
-  end
+  M.openSlot(slot.button)
 end
 
 -- Tap or hold handling for one key: hold fires once holdSeconds pass while the
@@ -606,12 +624,6 @@ function M.start(tartarusProbe, options)
       function() holdSlot(slot) end
     )
   end
-  for _, lead in ipairs(M.config.leads) do
-    probe.buttonHandlers[lead.button] = function(action)
-      if action == "pressed" then M.talkToLead(lead) end
-    end
-  end
-
   if pollTimer then pollTimer:stop() end
   pollTimer = hs.timer.doEvery(M.config.pollSeconds, M.poll)
   lastKeyStates = {}

@@ -138,8 +138,7 @@ Keypad (Hammerspoon modules in `macos/hammerspoon/`):
 
 | Control | Action |
 |---|---|
-| 01, 02 | Open the secretary or Moonshot lead in Paseo; the colour shows the whole HQ (yellow when any agent in it waits for a decision). Pressed again on the lead, the key moves through the HQ's waiting sessions |
-| 03–05 | Wildcard slots for short-lived sessions. Hold 1 s to pin the Paseo session on screen (white blink); hold again on that same session, or with Paseo not in front, to unpin (red blink); tap to open. The colour is that session's state; a slot frees itself when its session closes. Pins persist in `hs.settings` |
+| 01–05 | Session slots. Tap to open the slot's session; tap again on it to step through its descendants (by `paseo.parent-agent-id`) that wait for a decision, then back. Hold 1 s to pin the session on screen (white blink), or hold on the pinned session or outside Paseo to unpin (red blink). The colour covers the session and all its descendants. 01 and 02 fall back to the secretary and Moonshot leads (labels `role=lead`, `hq`) when nothing is pinned. Pins persist in `hs.settings` and clear when their session closes |
 | Mode | Reserved for layer switching |
 | 07 | Experimental: prompt window that creates a standalone task (`acp=task`). Its purpose overlaps with talking to a lead |
 | 11–14 | Agreement scale for the session on screen: 11 no, 12 unsure, 13 yes, 14 no basis to judge. 11 and 13 deny or allow the session's pending permission when it has one; otherwise each key sends a fixed reply. The session on screen is found from the Paseo window title, which is the session name, and replies go through `paseo send` so the input box is never touched |
