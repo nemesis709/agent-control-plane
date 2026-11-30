@@ -23,8 +23,71 @@ local function log(message)
   end
 end
 
+-- Voice trigger experiment. "fn" holds a synthetic Fn (the default shortcut of
+-- Typeless and the one set in VoiceInk); "macos" taps Control twice, which macOS Dictation accepts as its
+-- shortcut when set to "Press Control Key Twice". The thumb key 20 triggers it.
+M.voiceButton = "20"
+M.voiceTool = "fn"
+
+local function postKey(key, down)
+  hs.eventtap.event.newKeyEvent(hs.keycodes.map[key], down):post()
+end
+
+function M.voiceHold(down)
+  if M.voiceTool == "fn" then
+    postKey("fn", down)
+    log("voice fn=" .. (down and "down" or "up"))
+  elseif down then
+    postKey("ctrl", true); postKey("ctrl", false)
+    hs.timer.usleep(80000)
+    postKey("ctrl", true); postKey("ctrl", false)
+    log("voice macos ctrl-ctrl")
+  end
+end
+
+-- Bottom-row system experiment (keys 16-19).
+-- Each tap of the app-switch key moves one step in the Cmd+Tab switcher. Cmd stays
+-- down until no tap arrives for appSwitchHoldSeconds, which picks the app.
+M.appSwitchHoldSeconds = 0.4
+local cmdHeld = false
+local cmdReleaseTimer = nil
+
+local function appSwitch(action)
+  if action ~= "pressed" then return end
+  if not cmdHeld then
+    hs.eventtap.event.newKeyEvent(hs.keycodes.map.cmd, true):post()
+    cmdHeld = true
+  end
+  hs.eventtap.event.newKeyEvent({ "cmd" }, "tab", true):post()
+  hs.eventtap.event.newKeyEvent({ "cmd" }, "tab", false):post()
+  if cmdReleaseTimer then cmdReleaseTimer:stop() end
+  cmdReleaseTimer = hs.timer.doAfter(M.appSwitchHoldSeconds, function()
+    hs.eventtap.event.newKeyEvent(hs.keycodes.map.cmd, false):post()
+    cmdHeld = false
+  end)
+end
+
+local function onPress(fn)
+  return function(action)
+    if action == "pressed" then fn() end
+  end
+end
+
+M.systemActions = {
+  ["16"] = onPress(function() hs.spaces.toggleMissionControl() end),
+  ["17"] = onPress(function() hs.eventtap.keyStroke({}, "escape") end),
+  ["18"] = appSwitch,
+  ["19"] = onPress(function() hs.eventtap.keyStroke({}, "return") end),
+}
+
 local function onButton(_, buttonName, buttonAction)
   log(string.format("event button=%s action=%s", tostring(buttonName), tostring(buttonAction)))
+  local systemAction = M.systemActions[buttonName]
+  if systemAction then systemAction(buttonAction) end
+  if buttonName == M.voiceButton then
+    if buttonAction == "pressed" then M.voiceHold(true) end
+    if buttonAction == "released" then M.voiceHold(false) end
+  end
 end
 
 local function attach(device)

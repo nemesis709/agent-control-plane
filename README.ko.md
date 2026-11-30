@@ -99,7 +99,7 @@ Paseo가 제공하는 실행, 세션, 워크트리, 이벤트, 권한 및 원격
 | Hardware | Tartarus V2 | 구매 완료, 실기 검증 예정 |
 | Device / OS | Hammerspoon `hs.razer` | 실기 검증 완료 (5장) |
 | Key remapping | Karabiner-Elements | 필요시 보조 |
-| Voice | Typeless; VoiceInk optional | 한국어 품질 및 데이터 정책 검증 |
+| Voice | VoiceInk (로컬 Whisper large-v3-turbo); Typeless 대안 | 실기 검증 완료 (5장) |
 | Context | Accessibility, screenshot, browser extension | 단계적 구현 |
 | Runtime | Paseo; Orca fallback | 비교 및 SDK 검증 |
 | Providers | Claude Code, Codex; Gemini/Grok 후보 | 실제 지원 및 인증 검증 |
@@ -128,6 +128,11 @@ Paseo가 제공하는 실행, 세션, 워크트리, 이벤트, 권한 및 원격
 - `defaultKeyboardLayout(false)`로 원래 문자 입력을 막을 수 있다. hidutil 키 매핑으로 동작해 Hammerspoon을 꺼도 남으므로, 검증 스크립트는 종료·재로드 때 원래 배치로 되돌린다.
 - 키별 RGB는 `backlightsCustom`의 4×6 격자로 지정한다. 01~15번 키는 1~5, 7~11, 13~17번 칸, 16~19번 키는 19~22번 칸, 휠은 23번, 엄지 버튼은 24번 칸이다.
 - 색 채널은 사실상 켜짐/꺼짐만 있다. 0과 1 사이 값은 0으로 처리돼 주황이 빨강으로 보인다. 색은 0과 1의 조합으로만 정한다.
+- 엄지 버튼을 누르고 있으면 가짜 Fn 입력을 보낸다. Typeless와 VoiceInk 모두 이를 녹음 단축키로 받는다. macOS 기본 받아쓰기는 가짜 Control 두 번 입력에 반응하지 않았다.
+- 맨 아래줄 실험 배치: 16 Mission Control, 17 Esc, 18 앱 전환(탭할 때마다 Cmd+Tab 전환기에서 한 칸 이동, 0.4초 동안 탭이 없으면 선택), 19 Enter(받아쓴 문장 보내기).
+- 설정을 다시 불러온 뒤 Hammerspoon이 CPU 99%로 멈춰 이벤트를 처리하지 못한 적이 한 번 있어 강제 종료했다. 원인은 아직 모른다.
+
+**음성 입력:** VoiceInk에서 Whisper large-v3-turbo를 로컬로 실행하고, 언어는 한국어로 고정하고, 실시간 받아쓰기는 끄고, 영어 용어(Redis, Kafka)는 바꿔치기로 보정한다. Parakeet과 macOS 기본 받아쓰기는 한국어와 영어가 섞인 문장을 제대로 받아쓰지 못했다. Typeless는 설정 없이 잘 받아썼지만 무료 한도가 주당 2,000단어다.
 
 RGB는 장식보다 상태 피드백에 사용한다. 파랑=실행, 노랑=판단 대기, 초록=완료, 빨강=실패, 소등=대기. 레이어별 색상과 키별 상태를 분리하고, 색상 외에도 화면에 상태를 표시한다. 승인 버튼은 대상과 범위가 화면에 표시된 경우에만 활성화하며 위험한 동작은 추가 확인한다.
 
@@ -235,7 +240,7 @@ agent-control-plane/
 - [x] Tartarus USB 연결 및 모든 물리 입력 확인
 - [x] Hammerspoon `hs.razer` 로딩, 버튼 press/release, 휠, RGB 확인
 - [x] 기본 입력 차단과 Karabiner 충돌 확인 (아직 Karabiner 불필요)
-- [ ] Typeless 한국어 입력 및 트리거 검증
+- [x] 음성 입력(VoiceInk) 한국어 받아쓰기 및 트리거 검증
 - [ ] Paseo 설치, CLI/SDK/plugin/event/provider 지원 범위 확인
 
 ### Phase 1 — Input MVP

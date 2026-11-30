@@ -98,6 +98,11 @@ The initial hardware target is the Tartarus V2. Hammerspoon's [hs.razer](https:/
 - `defaultKeyboardLayout(false)` stops the keys typing their factory characters. It works through a hidutil key mapping that outlives Hammerspoon, so the probe restores the factory layout on quit or reload.
 - Per-key RGB works through `backlightsCustom`, a 4×6 grid: keys 01–15 fill slots 1–5, 7–11 and 13–17; keys 16–19 are slots 19–22, the wheel slot 23 and the thumb key slot 24.
 - Each colour channel is effectively on or off: values between 0 and 1 render as 0, so orange shows as red. Use colours built from 0 and 1 only.
+- Holding the thumb key sends a synthetic Fn that Typeless and VoiceInk both accept as their push-to-talk shortcut. macOS Dictation did not respond to a synthetic double Control.
+- Experimental bottom row: 16 Mission Control, 17 Esc, 18 app switch (each tap steps the Cmd+Tab switcher; the app is picked after 0.4 s without a tap), 19 Return to send dictated text.
+- Hammerspoon once stopped handling events at 99% CPU after a config reload and had to be force-quit. The cause is not yet known.
+
+**Voice input:** VoiceInk with Whisper large-v3-turbo running locally, language fixed to Korean, realtime transcription off, and replacements for English terms (Redis, Kafka). Parakeet and macOS Dictation mis-transcribed mixed Korean and English. Typeless handled it without setup but its free tier is limited to 2,000 words a week.
 
 | Layer | Example actions |
 |---|---|
@@ -195,7 +200,7 @@ Potential MCP tools: `request_decision`, `get_task_context`, `request_spec_appro
 | OS | macOS first |
 | Hardware | Razer Tartarus V2 |
 | OS adapter | Hammerspoon, optional Karabiner-Elements |
-| Voice | Typeless; VoiceInk as an alternative |
+| Voice | VoiceInk (local Whisper large-v3-turbo); Typeless as an alternative |
 | Context | Accessibility API, screenshots, browser extension |
 | Runtime | Paseo; Orca as fallback |
 | Providers | Claude Code, Codex; Gemini/Grok exploratory |
@@ -243,7 +248,7 @@ Create directories as implementation requires them. Keep machine-specific paths,
 - [x] Verify USB connection and physical inputs
 - [x] Verify Hammerspoon button, wheel and RGB control
 - [x] Check input suppression and Karabiner conflicts (Karabiner not needed so far)
-- [ ] Validate voice trigger and Korean dictation
+- [x] Validate voice trigger and Korean dictation
 - [ ] Validate Paseo CLI, SDK, plugin, event and provider support
 
 ### Phase 1 — Input MVP
