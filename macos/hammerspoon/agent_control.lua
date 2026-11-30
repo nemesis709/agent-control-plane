@@ -520,9 +520,11 @@ local function blink(key, color, times)
   end)
 end
 
+-- Hold toggles: the pinned session on screen is unpinned, another session on
+-- screen replaces the pin, and with no session on screen the pin is removed.
 local function holdSlot(slot)
   local agentId = visibleSession()
-  if agentId then
+  if agentId and pins[slot.button] ~= agentId then
     pins[slot.button] = agentId
     hs.settings.set(SLOT_SETTINGS, pins)
     log("slot=" .. slot.button .. " pinned")
