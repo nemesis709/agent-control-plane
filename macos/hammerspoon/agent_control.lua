@@ -38,7 +38,7 @@ M.config = {
   leads = {},
   newTaskButton = "7",
   newTaskKey = 7,
-  inboxButton = "Mode",
+  inboxButton = nil, -- Mode stays free for layer switching
   pollSeconds = 3,
   serverId = nil, -- Paseo server id for deep links (paseo://h/<server>/agent/<id>)
   -- Keys 11-14 are a scale of agreement: 11 no (0), 12 unsure (0.5),
@@ -65,6 +65,8 @@ local leadAgents = {} -- hq -> agent id, refreshed by poll
 local pendingAgentId = nil -- first agent with a pending permission, refreshed by poll
 local pendingRequests = {} -- latest paseo permit ls --json, refreshed by poll
 local lastAgents = {} -- latest paseo ls -g --json, refreshed by poll
+local hqPending = {} -- hq -> agent ids in that HQ waiting for a decision
+local visibleSession -- defined with the quick replies below
 local sessionOrder = {} -- agent ids for Paseo session cycling, refreshed by poll
 local currentSession = nil -- last agent opened from here
 local firstSeen = {} -- agent id -> first-seen counter, keeps session order stable
@@ -257,15 +259,33 @@ function M.cycleSession(delta)
   M.openAgent(currentSession)
 end
 
--- A lead key jumps to that lead's session in Paseo.
+-- A lead key opens that HQ's lead in Paseo. Pressed again while the lead (or
+-- a waiting session) is on screen, it moves to the next session in the HQ that
+-- waits for a decision, so the user lands on the lead first and then on the
+-- decisions below it.
 function M.talkToLead(lead)
-  local agentId = leadAgents[lead.hq]
-  if not agentId then
+  local leadId = leadAgents[lead.hq]
+  if not leadId then
     notice(lead.name .. "를 찾지 못했어")
     return
   end
-  currentSession = agentId
-  M.openAgent(agentId)
+  local pending = hqPending[lead.hq] or {}
+  local onScreen = visibleSession and visibleSession() or nil
+  local target = leadId
+  if #pending > 0 and onScreen then
+    if onScreen == leadId then
+      target = pending[1]
+    else
+      for i, id in ipairs(pending) do
+        if id == onScreen then
+          target = pending[i + 1] or leadId
+          break
+        end
+      end
+    end
+  end
+  currentSession = target
+  M.openAgent(target)
 end
 
 -- State polling -------------------------------------------------------------
@@ -378,6 +398,12 @@ function M.poll()
             end
           end
         end
+        hqPending[lead.hq] = {}
+        for _, agent in ipairs(hqAgents) do
+          if waitsForPermission(agent.id, permissions) then
+            table.insert(hqPending[lead.hq], agent.id)
+          end
+        end
         render(lead.key, stateOf(hqAgents, permissions))
       end
     end)
@@ -393,7 +419,7 @@ end
 
 -- The Paseo window title is the name of the session on screen. Returns that
 -- session's agent id when exactly one open agent has that name.
-local function visibleSession()
+visibleSession = function()
   if not paseoIsFront() then return nil end
   local app = hs.application.get("Paseo")
   local window = app and app:focusedWindow()
@@ -470,8 +496,10 @@ function M.start(tartarusProbe, options)
   probe.buttonHandlers[M.config.newTaskButton] = function(action)
     if action == "pressed" then M.newTask() end
   end
-  probe.buttonHandlers[M.config.inboxButton] = function(action)
-    if action == "pressed" then M.openInbox() end
+  if M.config.inboxButton then
+    probe.buttonHandlers[M.config.inboxButton] = function(action)
+      if action == "pressed" then M.openInbox() end
+    end
   end
   for button, decision in pairs(M.config.decisions) do
     probe.buttonHandlers[button] = function(action)
