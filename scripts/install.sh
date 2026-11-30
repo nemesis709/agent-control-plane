@@ -30,14 +30,17 @@ PASEO_APP_CLI="/Applications/Paseo.app/Contents/Resources/bin/paseo"
 if command -v paseo >/dev/null; then
   echo "found: $(command -v paseo)"
 elif [ -x "$PASEO_APP_CLI" ]; then
-  mkdir -p "$HOME/.local/bin"
-  ln -sf "$PASEO_APP_CLI" "$HOME/.local/bin/paseo"
-  echo "linked $HOME/.local/bin/paseo -> $PASEO_APP_CLI"
-  case ":$PATH:" in
-    *":$HOME/.local/bin:"*) ;;
-    *) manual+=("Add ~/.local/bin to PATH in your shell profile so the paseo command works in terminals.") ;;
-  esac
-  export PATH="$HOME/.local/bin:$PATH"
+  if mkdir -p "$HOME/.local/bin" 2>/dev/null && ln -sf "$PASEO_APP_CLI" "$HOME/.local/bin/paseo" 2>/dev/null; then
+    echo "linked $HOME/.local/bin/paseo -> $PASEO_APP_CLI"
+    case ":$PATH:" in
+      *":$HOME/.local/bin:"*) ;;
+      *) manual+=("Add ~/.local/bin to PATH in your shell profile so the paseo command works in terminals.") ;;
+    esac
+  else
+    echo "could not link into ~/.local/bin (check its owner with: ls -ld ~/.local/bin)"
+    manual+=("Optional: fix ~/.local/bin ownership (sudo chown -R \$(whoami) ~/.local) and run this script again. The keypad works without it.")
+  fi
+  export PATH="$HOME/.local/bin:$(dirname "$PASEO_APP_CLI"):$PATH"
 else
   echo "Paseo app not found"
   manual+=("Install the Paseo app from its official site, then run this script again.")
@@ -93,6 +96,7 @@ env -u PASEO_AGENT_ID -u PASEO_WORKSPACE_ID -u PASEO_AGENT_CWD -u PASEO_THREAD_S
   open -a Hammerspoon
 echo "started"
 
+manual+=("To use leads running on another Mac, set host (its pairing link) and serverId (its server id) in $CONFIG, then restart Hammerspoon.")
 manual+=("Allow Hammerspoon in System Settings > Privacy & Security > Accessibility, then restart it.")
 manual+=("Set up dictation: VoiceInk with Whisper large-v3-turbo, language Korean, realtime off, shortcut Fn, input MacBook microphone (see README).")
 

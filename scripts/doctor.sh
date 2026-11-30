@@ -77,7 +77,13 @@ if command -v paseo >/dev/null; then
   fi
   leads="$(env -u PASEO_AGENT_ID -u PASEO_WORKSPACE_ID paseo ls -g --json --label role=lead ${host_args[@]+"${host_args[@]}"} 2>/dev/null \
     | python3 -I -c 'import json,sys; print(" ".join(sorted(a["labels"].get("hq","?") for a in json.load(sys.stdin))))' 2>/dev/null)"
-  if [ -n "$leads" ]; then ok "lead agents: $leads"; else warn "no lead agents (label role=lead) on this daemon"; fi
+  if [ -n "$leads" ]; then
+    ok "lead agents: $leads"
+  elif [ -z "$host" ]; then
+    warn "no lead agents on this Mac; if the leads run on another Mac, set host and serverId in config/local/hammerspoon.lua"
+  else
+    fail "no lead agents on the configured host (check the pairing link and that the other Mac is awake)"
+  fi
 else
   fail "paseo CLI not found"
 fi
