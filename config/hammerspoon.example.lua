@@ -6,7 +6,7 @@ return {
   agent = {
     -- Paseo daemon to talk to. nil uses this Mac's daemon. To drive the leads
     -- running on another Mac, set its endpoint or pairing URL (see `paseo pair`
-    -- on that Mac). Remote use has not been verified yet.
+    -- on that Mac), in quotes: host = "https://...". Verified on 2026-12-01.
     host = nil,
 
     -- Paseo server id for deep links (paseo://h/<serverId>/agent/<agentId>).

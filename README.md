@@ -321,7 +321,7 @@ scripts/doctor.sh    # read-only checks: device, permissions, suppression, Paseo
 scripts/rollback.sh  # remove the link and restore the previous init.lua
 ```
 
-Machine-specific values (Paseo `serverId`, an optional remote `host`, the lead list) live in `config/local/hammerspoon.lua`, created from `config/hammerspoon.example.lua` and kept out of Git. Leads are meant to run on one Mac; another Mac points `host` at that Mac's Paseo daemon instead of starting its own leads, so lead memory stays in one place. Remote use is not verified yet.
+Machine-specific values (Paseo `serverId`, an optional remote `host`, the lead list) live in `config/local/hammerspoon.lua`, created from `config/hammerspoon.example.lua` and kept out of Git. Leads are meant to run on one Mac; another Mac points `host` at that Mac's Paseo daemon instead of starting its own leads, so lead memory stays in one place. This works over Paseo's relay with the pairing link from `paseo pair` (verified 2026-12-01 between two Macs); keep the link out of Git and chats.
 
 Steps left to the person: uninstall Razer Synapse if present, allow Hammerspoon under Accessibility, and set up dictation (VoiceInk with Whisper large-v3-turbo, Korean, realtime off, Fn shortcut, MacBook microphone). Install Paseo and the dictation app from their official channels. Do not grant unnecessary permissions.
 

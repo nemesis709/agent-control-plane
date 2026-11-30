@@ -11,8 +11,14 @@ ok()   { printf '  ok    %s\n' "$1"; }
 warn() { printf '  warn  %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }
 
-# Runs Lua in Hammerspoon with a timeout; prints the result.
-hs_eval() { timeout 8 hs -c "$1" 2>/dev/null | tail -1; }
+# Runs Lua in Hammerspoon with a timeout and prints the result. The first call
+# after a while can come back empty, so retry once.
+hs_eval() {
+  local out
+  out="$(timeout 8 hs -c "$1" 2>/dev/null | tail -1)"
+  [ -n "$out" ] || out="$(timeout 8 hs -c "$1" 2>/dev/null | tail -1)"
+  printf '%s' "$out"
+}
 
 echo "Device"
 if system_profiler SPUSBDataType SPUSBHostDataType 2>/dev/null | grep -q "Razer Tartarus V2"; then
@@ -36,6 +42,14 @@ else
 fi
 if [ -f "$CONFIG" ]; then
   if grep -q srv_REPLACE_ME "$CONFIG"; then fail "serverId not set in $CONFIG"; else ok "config/local/hammerspoon.lua present"; fi
+  # Syntax check through Hammerspoon's Lua; quoted values are masked so a
+  # pairing link never reaches the terminal.
+  syntax="$(hs_eval "local f,e=loadfile('$CONFIG'); return e and tostring(e):gsub('\"[^\"]*\"','\"…\"') or 'ok'")"
+  case "$syntax" in
+    ok) ok "config/local/hammerspoon.lua parses" ;;
+    "") warn "could not check config syntax (Hammerspoon not reachable)" ;;
+    *) fail "config syntax error: $syntax (check quotes and commas)" ;;
+  esac
 else
   fail "config/local/hammerspoon.lua missing (run scripts/install.sh)"
 fi
