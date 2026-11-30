@@ -90,7 +90,14 @@ Keep business rules in a portable TypeScript core. Use Hammerspoon only for OS a
 
 ## Physical agent controller
 
-The initial hardware target is the Tartarus V2. Hammerspoon's [hs.razer](https://www.hammerspoon.org/docs/hs.razer.html) is the candidate device interface. Button events, wheel input, input suppression and per-key RGB must be validated on the actual device and macOS version.
+The initial hardware target is the Tartarus V2. Hammerspoon's [hs.razer](https://www.hammerspoon.org/docs/hs.razer.html) is the device interface.
+
+**Validated on hardware** (Tartarus V2, macOS 27.2, Hammerspoon 1.1.1, Razer Synapse uninstalled; probe in `macos/hammerspoon/tartarus_probe.lua`):
+
+- Keys 01–19 report as `"1"`–`"19"` and the thumb key as `"20"`; the thumbstick reports `Up`/`Down`/`Left`/`Right`, the wheel `Scroll Wheel` (`up`/`down` to scroll, `pressed`/`released` to click), and the mode key `Mode`.
+- `defaultKeyboardLayout(false)` stops the keys typing their factory characters. It works through a hidutil key mapping that outlives Hammerspoon, so the probe restores the factory layout on quit or reload.
+- Per-key RGB works through `backlightsCustom`, a 4×6 grid: keys 01–15 fill slots 1–5, 7–11 and 13–17; keys 16–19 are slots 19–22, the wheel slot 23 and the thumb key slot 24.
+- Each colour channel is effectively on or off: values between 0 and 1 render as 0, so orange shows as red. Use colours built from 0 and 1 only.
 
 | Layer | Example actions |
 |---|---|
@@ -233,9 +240,9 @@ Create directories as implementation requires them. Keep machine-specific paths,
 
 ### Phase 0 — Feasibility
 
-- [ ] Verify USB connection and physical inputs
-- [ ] Verify Hammerspoon button, wheel and RGB control
-- [ ] Check input suppression and Karabiner conflicts
+- [x] Verify USB connection and physical inputs
+- [x] Verify Hammerspoon button, wheel and RGB control
+- [x] Check input suppression and Karabiner conflicts (Karabiner not needed so far)
 - [ ] Validate voice trigger and Korean dictation
 - [ ] Validate Paseo CLI, SDK, plugin, event and provider support
 

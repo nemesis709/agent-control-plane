@@ -97,7 +97,7 @@ Paseo가 제공하는 실행, 세션, 워크트리, 이벤트, 권한 및 원격
 | Layer | Initial choice | Status |
 |---|---|---|
 | Hardware | Tartarus V2 | 구매 완료, 실기 검증 예정 |
-| Device / OS | Hammerspoon `hs.razer` | API 후보, 검증 필요 |
+| Device / OS | Hammerspoon `hs.razer` | 실기 검증 완료 (5장) |
 | Key remapping | Karabiner-Elements | 필요시 보조 |
 | Voice | Typeless; VoiceInk optional | 한국어 품질 및 데이터 정책 검증 |
 | Context | Accessibility, screenshot, browser extension | 단계적 구현 |
@@ -120,7 +120,14 @@ Paseo가 제공하는 실행, 세션, 워크트리, 이벤트, 권한 및 원격
 | Edit | Cursor, selection, copy/paste, undo, delete |
 | Typing | 한글/영문/숫자/기호 보정; 완전한 키맵은 실험 후 결정 |
 
-엄지 버튼은 음성 입력과 레이어 전환 후보이며 방향 패드는 탐색에 사용한다. 정확한 물리 키 번호와 특수 키 인식은 실기 확인 후 확정한다.
+엄지 버튼은 음성 입력과 레이어 전환 후보이며 방향 패드는 탐색에 사용한다.
+
+**실기 검증 결과** (Tartarus V2, macOS 27.2, Hammerspoon 1.1.1, Razer Synapse 제거 상태. 검증 스크립트는 `macos/hammerspoon/tartarus_probe.lua`):
+
+- 01~19번 키는 `"1"`~`"19"`, 엄지 버튼은 `"20"`으로 들어온다. 썸스틱은 `Up`/`Down`/`Left`/`Right`, 휠은 `Scroll Wheel`(회전은 `up`/`down`, 클릭은 `pressed`/`released`), 모드 버튼은 `Mode`다.
+- `defaultKeyboardLayout(false)`로 원래 문자 입력을 막을 수 있다. hidutil 키 매핑으로 동작해 Hammerspoon을 꺼도 남으므로, 검증 스크립트는 종료·재로드 때 원래 배치로 되돌린다.
+- 키별 RGB는 `backlightsCustom`의 4×6 격자로 지정한다. 01~15번 키는 1~5, 7~11, 13~17번 칸, 16~19번 키는 19~22번 칸, 휠은 23번, 엄지 버튼은 24번 칸이다.
+- 색 채널은 사실상 켜짐/꺼짐만 있다. 0과 1 사이 값은 0으로 처리돼 주황이 빨강으로 보인다. 색은 0과 1의 조합으로만 정한다.
 
 RGB는 장식보다 상태 피드백에 사용한다. 파랑=실행, 노랑=판단 대기, 초록=완료, 빨강=실패, 소등=대기. 레이어별 색상과 키별 상태를 분리하고, 색상 외에도 화면에 상태를 표시한다. 승인 버튼은 대상과 범위가 화면에 표시된 경우에만 활성화하며 위험한 동작은 추가 확인한다.
 
@@ -225,9 +232,9 @@ agent-control-plane/
 ## 11. Roadmap
 
 ### Phase 0 — Feasibility
-- [ ] Tartarus USB 연결 및 모든 물리 입력 확인
-- [ ] Hammerspoon `hs.razer` 로딩, 버튼 press/release, 휠, RGB 확인
-- [ ] 기본 입력 차단과 Karabiner 충돌 확인
+- [x] Tartarus USB 연결 및 모든 물리 입력 확인
+- [x] Hammerspoon `hs.razer` 로딩, 버튼 press/release, 휠, RGB 확인
+- [x] 기본 입력 차단과 Karabiner 충돌 확인 (아직 Karabiner 불필요)
 - [ ] Typeless 한국어 입력 및 트리거 검증
 - [ ] Paseo 설치, CLI/SDK/plugin/event/provider 지원 범위 확인
 
