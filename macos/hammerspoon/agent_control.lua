@@ -16,8 +16,20 @@
 
 local M = {}
 
+-- The paseo CLI: the link the Paseo app installs, else the copy inside the app.
+local function defaultPaseoPath()
+  local candidates = {
+    os.getenv("HOME") .. "/.local/bin/paseo",
+    "/Applications/Paseo.app/Contents/Resources/bin/paseo",
+  }
+  for _, path in ipairs(candidates) do
+    if hs.fs.attributes(path) then return path end
+  end
+  return candidates[1]
+end
+
 M.config = {
-  paseoPath = os.getenv("HOME") .. "/.local/bin/paseo",
+  paseoPath = defaultPaseoPath(),
   host = nil, -- Paseo daemon endpoint or pairing URL; nil uses this Mac
   taskLabel = { key = "acp", value = "task" },
   provider = "claude",

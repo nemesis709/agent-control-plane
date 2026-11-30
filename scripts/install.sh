@@ -25,6 +25,24 @@ else
   exit 1
 fi
 
+step "paseo CLI"
+PASEO_APP_CLI="/Applications/Paseo.app/Contents/Resources/bin/paseo"
+if command -v paseo >/dev/null; then
+  echo "found: $(command -v paseo)"
+elif [ -x "$PASEO_APP_CLI" ]; then
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$PASEO_APP_CLI" "$HOME/.local/bin/paseo"
+  echo "linked $HOME/.local/bin/paseo -> $PASEO_APP_CLI"
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) manual+=("Add ~/.local/bin to PATH in your shell profile so the paseo command works in terminals.") ;;
+  esac
+  export PATH="$HOME/.local/bin:$PATH"
+else
+  echo "Paseo app not found"
+  manual+=("Install the Paseo app from its official site, then run this script again.")
+fi
+
 step "Razer Synapse"
 if pgrep -f -i 'com.razer' >/dev/null; then
   echo "Razer processes are running. Synapse can conflict with hs.razer."

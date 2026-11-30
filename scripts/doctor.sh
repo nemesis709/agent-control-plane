@@ -59,6 +59,11 @@ else
 fi
 
 echo "Paseo"
+[ -x "$HOME/.local/bin/paseo" ] && export PATH="$HOME/.local/bin:$PATH"
+if ! command -v paseo >/dev/null && [ -x /Applications/Paseo.app/Contents/Resources/bin/paseo ]; then
+  warn "paseo is not on PATH; using the copy inside Paseo.app (run scripts/install.sh to link it)"
+  export PATH="/Applications/Paseo.app/Contents/Resources/bin:$PATH"
+fi
 if command -v paseo >/dev/null; then
   ok "paseo CLI found"
   # Use the same daemon as the keypad: config host when set, else this Mac.
