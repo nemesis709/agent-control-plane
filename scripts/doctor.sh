@@ -11,14 +11,9 @@ ok()   { printf '  ok    %s\n' "$1"; }
 warn() { printf '  warn  %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }
 
-# Runs Lua in Hammerspoon with a timeout and prints the result. The first call
-# after a while can come back empty, so retry once.
-hs_eval() {
-  local out
-  out="$(timeout 8 hs -c "$1" 2>/dev/null | tail -1)"
-  [ -n "$out" ] || out="$(timeout 8 hs -c "$1" 2>/dev/null | tail -1)"
-  printf '%s' "$out"
-}
+# Runs Lua in Hammerspoon with a timeout and prints the result. stdin is closed
+# because hs waits for input when stdin is not a terminal (scripts, pipes).
+hs_eval() { timeout 8 hs -c "$1" </dev/null 2>/dev/null | tail -1; }
 
 echo "Device"
 if system_profiler SPUSBDataType SPUSBHostDataType 2>/dev/null | grep -q "Razer Tartarus V2"; then

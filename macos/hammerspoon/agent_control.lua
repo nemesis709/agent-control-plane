@@ -173,7 +173,7 @@ local function sendToLead(lead, prompt)
     notice(lead.name .. "를 찾지 못했어")
     return
   end
-  paseo({ "send", "--no-wait", "--behavior", "queue", agentId, prompt }, function(ok)
+  paseo({ "send", "--no-wait", "--behavior", "steer", agentId, prompt }, function(ok)
     if not ok then notice(lead.name .. "에게 보내지 못했어") end
     if ok then M.poll() end
   end)
@@ -364,17 +364,21 @@ function M.poll()
       end
       render(M.config.newTaskKey, stateOf(tasks, permissions))
 
+      -- A lead key opens the HQ lead (role=lead) and shows the state of the
+      -- whole HQ: the lead and every agent below it with the same hq label
+      -- (department leads use role=dept).
       for _, lead in ipairs(M.config.leads) do
-        local mine = {}
+        local hqAgents = {}
         leadAgents[lead.hq] = nil
         for _, agent in ipairs(agents) do
-          if hasLabel(agent, "role", "lead") and hasLabel(agent, "hq", lead.hq)
-            and agent.status ~= "closed" then
-            table.insert(mine, agent)
-            leadAgents[lead.hq] = leadAgents[lead.hq] or agent.id
+          if hasLabel(agent, "hq", lead.hq) and agent.status ~= "closed" then
+            table.insert(hqAgents, agent)
+            if hasLabel(agent, "role", "lead") then
+              leadAgents[lead.hq] = leadAgents[lead.hq] or agent.id
+            end
           end
         end
-        render(lead.key, stateOf(mine, permissions))
+        render(lead.key, stateOf(hqAgents, permissions))
       end
     end)
   end)
@@ -406,14 +410,14 @@ local function visibleSession()
 end
 
 -- Sends the text to the session on screen through the CLI, so whatever is in
--- the input box is never mixed in. Queued behind a running turn.
+-- the input box is never mixed in. A person can only interrupt or steer; steer joins a running turn without cancelling it.
 function M.quickReply(text)
   local agentId = visibleSession()
   if not agentId then
     notice("어느 세션인지 모르겠어. Paseo에서 세션을 열어줘")
     return
   end
-  paseo({ "send", "--no-wait", "--behavior", "queue", agentId, text }, function(ok)
+  paseo({ "send", "--no-wait", "--behavior", "steer", agentId, text }, function(ok)
     if not ok then notice("보내지 못했어") end
     log("quick reply ok=" .. tostring(ok))
     if ok then M.poll() end

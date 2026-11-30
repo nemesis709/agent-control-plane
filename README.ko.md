@@ -161,10 +161,10 @@ RGB는 장식보다 상태 피드백에 사용한다. 파랑=실행, 노랑=판�
 
 확인한 Paseo 사실:
 
-- `paseo ls -g --json`은 `id`, `status`(running·idle·closed), `labels`, `workspaceId`를 준다. 대장은 `role=lead`, `hq=<이름>` 라벨로 찾는다.
+- `paseo ls -g --json`은 `id`, `status`(running·idle·closed), `labels`, `workspaceId`를 준다. 본부 대장은 `role=lead`, `hq=<이름>`, 총괄은 `role=dept`와 같은 `hq` 라벨을 단다. 대장 키는 `role=lead` 에이전트를 열고, 같은 `hq` 라벨을 단 전체의 상태를 색으로 보여준다.
 - `paseo permit ls --json`은 `[{ id, agentId, agentShortId, name, description }]`을 준다. 대기 중인 판단을 에이전트와 연결할 수 있다.
 - `paseo://h/<serverId>/agent/<agentId>` 링크로 Paseo 앱에서 세션을 연다.
-- 사람이 `paseo send`로 보내면 기본으로 진행 중인 작업을 끊는다. 키패드는 `--behavior queue`로 보낸다.
+- 사람이 `paseo send`로 보내면 기본으로 진행 중인 작업을 끊는다. `--behavior queue`는 에이전트가 보낼 때만 쓸 수 있어서, 키패드는 진행 중인 작업에 합류하는 `--behavior steer`로 보낸다.
 - 새 워크스페이스의 상위는 만든 에이전트(`PASEO_AGENT_ID`)로 정해진다. `PASEO_WORKSPACE_ID`로는 바뀌지 않는다. 본부는 이 변수 없이 만들고, 총괄은 본부 대장이 만든다. 워크스페이스를 보관해도 하위 워크스페이스는 함께 보관되지 않으니, 본부를 정리할 때 총괄도 따로 보관한다.
 - 기본 권한 모드의 Claude 대장은 변수가 들어간 셸 명령에 허락을 구한다. 이 요청이 생기면 그 대장의 키가 노랗게 켜진다. `paseo permit allow <agentId> <requestId>`로 처리한다(13번 키).
 - Claude Code는 폴더별로 메모리를 저장하면서 영문이 아닌 글자를 `-`로 바꾼다. 그래서 길이가 같은 한글 폴더 둘은 메모리를 같이 쓰게 된다. 본부 폴더 이름은 영문으로 짓고, 화면에 보이는 이름만 한글로 둔다.

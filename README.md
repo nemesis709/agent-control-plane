@@ -150,10 +150,10 @@ Keypad (Hammerspoon modules in `macos/hammerspoon/`):
 
 Verified Paseo facts:
 
-- `paseo ls -g --json` gives `id`, `status` (running, idle, closed), `labels` and `workspaceId`; leads are found by the labels `role=lead` and `hq=<name>`.
+- `paseo ls -g --json` gives `id`, `status` (running, idle, closed), `labels` and `workspaceId`; HQ leads carry `role=lead` and `hq=<name>`; department leads carry `role=dept` and the same `hq`. A lead key opens the `role=lead` agent and shows the state of everything with its `hq` label.
 - `paseo permit ls --json` returns `[{ id, agentId, agentShortId, name, description }]`, so a pending decision maps to its agent.
 - A deep link `paseo://h/<serverId>/agent/<agentId>` opens a session in the Paseo app.
-- `paseo send` from a person interrupts the running turn by default; the keypad sends with `--behavior queue`.
+- `paseo send` from a person interrupts the running turn by default. `--behavior queue` is only allowed from an agent, so the keypad sends with `--behavior steer`, which joins a running turn without cancelling it.
 - A new workspace's parent is the agent that created it (`PASEO_AGENT_ID`), not `PASEO_WORKSPACE_ID`. Create HQs without the variable and department workspaces from the HQ lead. Archiving a workspace does not archive its child workspaces, so archive department workspaces before or after their HQ.
 - Claude leads in the default mode ask permission for shell commands with variables; those requests turn the lead's key yellow. `paseo permit allow <agentId> <requestId>` resolves them (used from key 13).
 - Claude Code stores memory per folder and replaces non-ASCII characters with `-`, so two Korean folder names of the same length share one memory. HQ folders use ASCII names; titles stay Korean.
