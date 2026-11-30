@@ -39,6 +39,10 @@ M.config = {
   newTaskButton = "7",
   newTaskKey = 7,
   inboxButton = nil, -- Mode stays free for layer switching
+  -- Wildcard slots: hold a key for holdSeconds to pin the session on screen,
+  -- tap it to open the pinned session.
+  slots = { { button = "3", key = 3 }, { button = "4", key = 4 }, { button = "5", key = 5 } },
+  holdSeconds = 1,
   pollSeconds = 3,
   serverId = nil, -- Paseo server id for deep links (paseo://h/<server>/agent/<id>)
   -- Keys 11-14 are a scale of agreement: 11 no (0), 12 unsure (0.5),
@@ -67,6 +71,9 @@ local pendingRequests = {} -- latest paseo permit ls --json, refreshed by poll
 local lastAgents = {} -- latest paseo ls -g --json, refreshed by poll
 local hqPending = {} -- hq -> agent ids in that HQ waiting for a decision
 local visibleSession -- defined with the quick replies below
+local SLOT_SETTINGS = "agentControlPlane.slots"
+local pins = hs.settings.get(SLOT_SETTINGS) or {} -- button -> agent id
+local blinking = {} -- key -> true while a blink runs
 local sessionOrder = {} -- agent ids for Paseo session cycling, refreshed by poll
 local currentSession = nil -- last agent opened from here
 local firstSeen = {} -- agent id -> first-seen counter, keeps session order stable
@@ -323,6 +330,7 @@ local function stateOf(agents, permissions)
 end
 
 local function render(key, state)
+  if blinking[key] then return end
   if lastKeyStates[key] == state then return end
   lastKeyStates[key] = state
   probe.setKeyColor(key, probe.statusColors[state])
@@ -406,6 +414,22 @@ function M.poll()
         end
         render(lead.key, stateOf(hqAgents, permissions))
       end
+
+      -- Wildcard slots: colour by the pinned session; free slots whose session
+      -- is gone (closed or archived).
+      local byId = {}
+      for _, agent in ipairs(agents) do byId[agent.id] = agent end
+      for _, slot in ipairs(M.config.slots) do
+        local id = pins[slot.button]
+        local agent = id and byId[id]
+        if id and (not agent or agent.status == "closed") then
+          pins[slot.button] = nil
+          hs.settings.set(SLOT_SETTINGS, pins)
+          log("slot=" .. slot.button .. " freed")
+          agent = nil
+        end
+        render(slot.key, agent and stateOf({ agent }, permissions) or "idle")
+      end
     end)
   end)
 end
@@ -477,6 +501,69 @@ function M.decide(decision)
   end)
 end
 
+-- Wildcard slots --------------------------------------------------------------
+
+local function blink(key, color, times)
+  blinking[key] = true
+  local off = { red = 0, green = 0, blue = 0, alpha = 1 }
+  local step = 0
+  local timer
+  timer = hs.timer.doEvery(0.15, function()
+    step = step + 1
+    probe.setKeyColor(key, (step % 2 == 1) and color or off)
+    if step >= times * 2 then
+      timer:stop()
+      blinking[key] = nil
+      lastKeyStates[key] = nil
+      M.poll()
+    end
+  end)
+end
+
+local function holdSlot(slot)
+  local agentId = visibleSession()
+  if agentId then
+    pins[slot.button] = agentId
+    hs.settings.set(SLOT_SETTINGS, pins)
+    log("slot=" .. slot.button .. " pinned")
+    blink(slot.key, { red = 1, green = 1, blue = 1, alpha = 1 }, 3)
+  elseif pins[slot.button] then
+    pins[slot.button] = nil
+    hs.settings.set(SLOT_SETTINGS, pins)
+    log("slot=" .. slot.button .. " unpinned")
+    blink(slot.key, { red = 1, green = 0, blue = 0, alpha = 1 }, 3)
+  else
+    notice("꽂을 세션을 Paseo에서 먼저 열어줘")
+  end
+end
+
+local function tapSlot(slot)
+  local agentId = pins[slot.button]
+  if agentId then
+    currentSession = agentId
+    M.openAgent(agentId)
+  end
+end
+
+-- Tap or hold handling for one key: hold fires once holdSeconds pass while the
+-- key is still down; release before that is a tap.
+local function tapOrHold(onTap, onHold)
+  local timer, held = nil, false
+  return function(action)
+    if action == "pressed" then
+      held = false
+      if timer then timer:stop() end
+      timer = hs.timer.doAfter(M.config.holdSeconds, function()
+        held = true
+        onHold()
+      end)
+    elseif action == "released" then
+      if timer then timer:stop(); timer = nil end
+      if not held then onTap() end
+    end
+  end
+end
+
 -- Inbox ---------------------------------------------------------------------
 
 -- Jumps to the agent waiting for a decision, or brings Paseo forward.
@@ -510,6 +597,12 @@ function M.start(tartarusProbe, options)
     probe.buttonHandlers[button] = function(action)
       if action == "pressed" then M.quickReply(text) end
     end
+  end
+  for _, slot in ipairs(M.config.slots) do
+    probe.buttonHandlers[slot.button] = tapOrHold(
+      function() tapSlot(slot) end,
+      function() holdSlot(slot) end
+    )
   end
   for _, lead in ipairs(M.config.leads) do
     probe.buttonHandlers[lead.button] = function(action)
