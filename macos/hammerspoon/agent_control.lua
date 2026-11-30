@@ -545,23 +545,31 @@ local function blink(key, color, times)
   end)
 end
 
--- Hold toggles: holding on another session pins it; holding on the slot's own
--- session, or outside Paseo, clears the slot completely (no lead fallback).
+-- Hold on a slot:
+--   empty slot, session on screen        -> pin it (white blink)
+--   slot's own session on screen         -> clear the slot (red blink, then off)
+--   another session on screen            -> refuse, keep the pin (red blink)
+--   outside Paseo                        -> clear the slot (red blink, then off)
+-- A cleared slot stays empty, without the lead fallback, until pinned again.
 local function holdSlot(slot)
   local agentId = visibleSession()
   local target = slotTarget[slot.button]
-  if agentId and agentId ~= target then
+  local red = { red = 1, green = 0, blue = 0, alpha = 1 }
+  if agentId and not target then
     pins[slot.button] = agentId
     hs.settings.set(SLOT_SETTINGS, pins)
     slotTarget[slot.button] = agentId
     log("slot=" .. slot.button .. " pinned")
     blink(slot.key, { red = 1, green = 1, blue = 1, alpha = 1 }, 3)
+  elseif agentId and agentId ~= target then
+    log("slot=" .. slot.button .. " occupied, pin refused")
+    blink(slot.key, red, 3)
   elseif target then
     pins[slot.button] = EMPTY
     hs.settings.set(SLOT_SETTINGS, pins)
     slotTarget[slot.button] = nil
     log("slot=" .. slot.button .. " cleared")
-    blink(slot.key, { red = 1, green = 0, blue = 0, alpha = 1 }, 3)
+    blink(slot.key, red, 3)
   else
     notice("꽂을 세션을 Paseo에서 먼저 열어줘")
   end
