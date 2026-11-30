@@ -10,7 +10,8 @@ return {
     host = nil,
 
     -- Paseo server id for deep links (paseo://h/<serverId>/agent/<agentId>).
-    -- Find it with the Paseo MCP list_workspaces tool or in the Paseo app.
+    -- `paseo status --json` shows it. install.sh fills in this Mac's id; when
+    -- host points at another Mac, use that Mac's server id instead.
     serverId = "srv_REPLACE_ME",
 
     -- HQ lead agents, found by the labels role=lead and hq=<hq>.

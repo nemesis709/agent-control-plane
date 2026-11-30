@@ -61,7 +61,16 @@ fi
 echo "Paseo"
 if command -v paseo >/dev/null; then
   ok "paseo CLI found"
-  leads="$(env -u PASEO_AGENT_ID -u PASEO_WORKSPACE_ID paseo ls -g --json --label role=lead 2>/dev/null \
+  # Use the same daemon as the keypad: config host when set, else this Mac.
+  host="$(hs_eval 'return agentControl and agentControl.config.host or ""')"
+  host_args=()
+  if [ -n "$host" ]; then
+    host_args=(--host "$host")
+    ok "keypad targets a remote Paseo daemon (host set in config)"
+  else
+    ok "keypad targets this Mac's Paseo daemon"
+  fi
+  leads="$(env -u PASEO_AGENT_ID -u PASEO_WORKSPACE_ID paseo ls -g --json --label role=lead ${host_args[@]+"${host_args[@]}"} 2>/dev/null \
     | python3 -I -c 'import json,sys; print(" ".join(sorted(a["labels"].get("hq","?") for a in json.load(sys.stdin))))' 2>/dev/null)"
   if [ -n "$leads" ]; then ok "lead agents: $leads"; else warn "no lead agents (label role=lead) on this daemon"; fi
 else
