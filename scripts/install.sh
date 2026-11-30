@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Sets up the Tartarus keypad on this Mac: Hammerspoon, the init.lua link and
+# the machine-local config. Safe to run again. Undo with scripts/rollback.sh.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+HS_DIR="$HOME/.hammerspoon"
+HS_INIT="$HS_DIR/init.lua"
+REPO_INIT="$REPO/macos/hammerspoon/init.lua"
+CONFIG="$REPO/config/local/hammerspoon.lua"
+EXAMPLE="$REPO/config/hammerspoon.example.lua"
+
+step() { printf '\n== %s\n' "$1"; }
+manual=()
+
+[ "$(uname)" = "Darwin" ] || { echo "macOS only"; exit 1; }
+
+step "Hammerspoon"
+if [ -d /Applications/Hammerspoon.app ]; then
+  echo "installed"
+elif command -v brew >/dev/null; then
+  brew install --cask hammerspoon
+else
+  echo "Homebrew not found. Install Hammerspoon from https://www.hammerspoon.org"
+  exit 1
+fi
+
+step "Razer Synapse"
+if pgrep -f -i 'com.razer' >/dev/null; then
+  echo "Razer processes are running. Synapse can conflict with hs.razer."
+  manual+=("Uninstall Razer Synapse with its uninstaller in /Applications, then reboot.")
+else
+  echo "not running"
+fi
+
+step "init.lua link"
+mkdir -p "$HS_DIR"
+if [ -L "$HS_INIT" ] && [ "$(readlink "$HS_INIT")" = "$REPO_INIT" ]; then
+  echo "already linked"
+else
+  if [ -e "$HS_INIT" ] || [ -L "$HS_INIT" ]; then
+    backup="$HS_INIT.bak-$(date +%Y%m%d%H%M%S)"
+    mv "$HS_INIT" "$backup"
+    echo "backed up the old init.lua to $backup"
+  fi
+  ln -s "$REPO_INIT" "$HS_INIT"
+  echo "linked $HS_INIT -> $REPO_INIT"
+fi
+
+step "machine-local config"
+mkdir -p "$(dirname "$CONFIG")"
+if [ -f "$CONFIG" ]; then
+  echo "exists: $CONFIG"
+else
+  cp "$EXAMPLE" "$CONFIG"
+  server_id=""
+  if command -v paseo >/dev/null; then
+    server_id="$(env -u PASEO_AGENT_ID -u PASEO_WORKSPACE_ID paseo status --json 2>/dev/null \
+      | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("serverId",""))' 2>/dev/null || true)"
+  fi
+  if [ -n "$server_id" ]; then
+    sed -i '' "s/srv_REPLACE_ME/$server_id/" "$CONFIG"
+    echo "created $CONFIG with serverId $server_id"
+  else
+    echo "created $CONFIG"
+    manual+=("Set serverId in $CONFIG (paseo status --json shows it).")
+  fi
+fi
+
+step "restart Hammerspoon"
+osascript -e 'quit app "Hammerspoon"' >/dev/null 2>&1 || true
+sleep 2
+# Start without agent variables so the keypad never acts as an agent.
+env -u PASEO_AGENT_ID -u PASEO_WORKSPACE_ID -u PASEO_AGENT_CWD -u PASEO_THREAD_STORAGE \
+  open -a Hammerspoon
+echo "started"
+
+manual+=("Allow Hammerspoon in System Settings > Privacy & Security > Accessibility, then restart it.")
+manual+=("Set up dictation: VoiceInk with Whisper large-v3-turbo, language Korean, realtime off, shortcut Fn, input MacBook microphone (see README).")
+
+step "left for you"
+for item in "${manual[@]}"; do printf -- '- %s\n' "$item"; done
+printf '\nThen run scripts/doctor.sh to check everything.\n'

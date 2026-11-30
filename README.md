@@ -293,7 +293,7 @@ Create directories as implementation requires them. Keep machine-specific paths,
 - [ ] Map core commands and layers
 - [ ] Integrate voice input, app switching and task navigation
 - [ ] Add RGB layer feedback and safe defaults
-- [ ] Create install, diagnostics and rollback scripts
+- [x] Create install, diagnostics and rollback scripts
 
 ### Phase 2 — Context and execution
 
@@ -313,15 +313,17 @@ Create directories as implementation requires them. Keep machine-specific paths,
 
 ## Getting started
 
-There is no installable release yet. For early macOS experiments:
+There is no release yet. To set up the Tartarus keypad on a Mac:
 
 ```sh
-brew install --cask hammerspoon
-# Optional, after checking Hammerspoon alone:
-brew install --cask karabiner-elements
+scripts/install.sh   # Hammerspoon, ~/.hammerspoon/init.lua link, config/local/hammerspoon.lua
+scripts/doctor.sh    # read-only checks: device, permissions, suppression, Paseo leads, dictation
+scripts/rollback.sh  # remove the link and restore the previous init.lua
 ```
 
-Install Paseo and your voice input tool from their official distribution channels. Do not grant unnecessary permissions.
+Machine-specific values (Paseo `serverId`, an optional remote `host`, the lead list) live in `config/local/hammerspoon.lua`, created from `config/hammerspoon.example.lua` and kept out of Git. Leads are meant to run on one Mac; another Mac points `host` at that Mac's Paseo daemon instead of starting its own leads, so lead memory stays in one place. Remote use is not verified yet.
+
+Steps left to the person: uninstall Razer Synapse if present, allow Hammerspoon under Accessibility, and set up dictation (VoiceInk with Whisper large-v3-turbo, Korean, realtime off, Fn shortcut, MacBook microphone). Install Paseo and the dictation app from their official channels. Do not grant unnecessary permissions.
 
 ## Security and recovery
 

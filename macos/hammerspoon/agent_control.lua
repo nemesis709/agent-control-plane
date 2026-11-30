@@ -18,6 +18,7 @@ local M = {}
 
 M.config = {
   paseoPath = os.getenv("HOME") .. "/.local/bin/paseo",
+  host = nil, -- Paseo daemon endpoint or pairing URL; nil uses this Mac
   taskLabel = { key = "acp", value = "task" },
   provider = "claude",
   mode = "plan",
@@ -59,19 +60,6 @@ local seenCounter = 0
 local function nextSeen() seenCounter = seenCounter + 1; return seenCounter end
 local workspaceRank = {} -- workspace id -> position in paseo workspace ls
 
-local function refreshWorkspaceRank()
-  local task = hs.task.new(M.config.paseoPath, function(exitCode, stdout)
-    if exitCode ~= 0 then return end
-    local ok, list = pcall(hs.json.decode, stdout or "")
-    if not ok or type(list) ~= "table" then return end
-    workspaceRank = {}
-    for i, ws in ipairs(list) do
-      if ws.workspaceId then workspaceRank[ws.workspaceId] = i end
-    end
-  end, { "workspace", "ls", "--json" })
-  if task then task:start() end
-end
-
 local function log(message)
   if probe and probe.logPath then
     local file = io.open(probe.logPath, "a")
@@ -97,6 +85,11 @@ end
 
 -- Runs the paseo CLI asynchronously and passes stdout to onDone(ok, stdout).
 local function paseo(args, onDone)
+  if M.config.host then
+    args = { table.unpack(args) }
+    table.insert(args, "--host")
+    table.insert(args, M.config.host)
+  end
   local task = hs.task.new(M.config.paseoPath, function(exitCode, stdout, stderr)
     if exitCode ~= 0 then
       log("paseo " .. args[1] .. " exit=" .. tostring(exitCode) .. " " .. tostring(stderr):sub(1, 200))
@@ -124,6 +117,18 @@ local noticeStyle = {
 
 local function notice(message)
   hs.alert.show(message, noticeStyle, 1.5)
+end
+
+local function refreshWorkspaceRank()
+  paseo({ "workspace", "ls", "--json" }, function(ok, stdout)
+    if not ok then return end
+    local decoded, list = pcall(hs.json.decode, stdout or "")
+    if not decoded or type(list) ~= "table" then return end
+    workspaceRank = {}
+    for i, ws in ipairs(list) do
+      if ws.workspaceId then workspaceRank[ws.workspaceId] = i end
+    end
+  end)
 end
 
 local function oneLine(text, limit)
