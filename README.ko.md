@@ -136,6 +136,38 @@ Paseo가 제공하는 실행, 세션, 워크트리, 이벤트, 권한 및 원격
 
 RGB는 장식보다 상태 피드백에 사용한다. 파랑=실행, 노랑=판단 대기, 초록=완료, 빨강=실패, 소등=대기. 레이어별 색상과 키별 상태를 분리하고, 색상 외에도 화면에 상태를 표시한다. 승인 버튼은 대상과 범위가 화면에 표시된 경우에만 활성화하며 위험한 동작은 추가 확인한다.
 
+### 탑다운 운영 (2026-11-30부터 사용)
+
+사람은 본부 대장 에이전트하고만 대화한다. 본부마다 최상위 Paseo 워크스페이스를 두고, 대장의 역할·위임 방법·금지 사항을 `AGENTS.md`에 적는다. 대장이 부서(총괄) 워크스페이스를 만들어 일을 맡기고, 총괄은 Linear 이슈마다 세션을 만든다. 대장 지침과 본부 폴더는 이 Mac에만 두고 레포에 넣지 않는다.
+
+| 본부 | 대장 | 아래 |
+|---|---|---|
+| 비서 | 메일·일정·Slack·Linear를 모은다. 초안까지만 만들고 보내지 않는다 | 다른 본부 대장에게 진행 상황을 묻는다 |
+| 문샷 | 나눠 맡기고 보고한다 | moonshot-document의 기획·개발·디자인·법무 총괄, moonshot의 이슈 세션 |
+
+키패드 (`macos/hammerspoon/`의 Hammerspoon 모듈):
+
+| 입력 | 동작 |
+|---|---|
+| 01, 02 | 비서·문샷 대장 세션을 Paseo에서 연다. 키 색은 그 대장의 상태다 |
+| Mode | 판단을 기다리는 세션을 열거나 Paseo를 앞으로 가져온다 |
+| 07 | 실험: 입력 창으로 단독 작업(`acp=task`)을 만든다. 대장에게 말하기와 용도가 겹친다 |
+| 20 (엄지) | 누르고 말하기 |
+| 16~19 | Mission Control, Esc, 앱 전환, Enter |
+| 휠 | 트랙패드와 같은 방향으로 스크롤한다 |
+| 썸스틱 | 앱별: Slack 채널·뒤로/앞으로, 크롬·노션 탭, 아웃룩 메일·메일/캘린더, Paseo 세션. 나머지 앱은 페이지와 뒤로/앞으로 |
+
+확인한 Paseo 사실:
+
+- `paseo ls -g --json`은 `id`, `status`(running·idle·closed), `labels`, `workspaceId`를 준다. 대장은 `role=lead`, `hq=<이름>` 라벨로 찾는다.
+- `paseo permit ls --json`은 `[{ id, agentId, agentShortId, name, description }]`을 준다. 대기 중인 판단을 에이전트와 연결할 수 있다.
+- `paseo://h/<serverId>/agent/<agentId>` 링크로 Paseo 앱에서 세션을 연다.
+- 사람이 `paseo send`로 보내면 기본으로 진행 중인 작업을 끊는다. 키패드는 `--behavior queue`로 보낸다.
+- 새 워크스페이스의 상위는 만든 에이전트(`PASEO_AGENT_ID`)로 정해진다. `PASEO_WORKSPACE_ID`로는 바뀌지 않는다. 본부는 이 변수 없이 만들고, 총괄은 본부 대장이 만든다.
+- 기본 권한 모드의 Claude 대장은 변수가 들어간 셸 명령에 허락을 구한다. 이 요청이 생기면 그 대장의 키가 노랗게 켜진다.
+
+알려진 문제: `hs.reload()` 뒤에 Hammerspoon이 멈추거나 오류가 난 적이 두 번 있어, 설정을 바꿀 때는 앱을 재시작한다. `hs -c` 명령 안에서 `print`를 부르면 IPC 오류가 나서, 모듈은 `/tmp/tartarus-probe.log`에만 기록한다. 썸스틱으로 Paseo 세션을 넘기는 기능은 동작하지만 순서를 예측하기 어렵다.
+
 ## 6. Context collector
 
 상시 녹화가 아니라 명시적 트리거를 기본으로 한다. 포인터 좌표, 활성 앱, URL, 선택 텍스트, 접근성 요소, 필요시 화면 캡처를 수집한다. 브라우저 확장은 DOM과 selector를 보완한다. DOM에서 실제 소스 파일로 연결하는 기능은 별도 검증이 필요하다.
@@ -241,7 +273,7 @@ agent-control-plane/
 - [x] Hammerspoon `hs.razer` 로딩, 버튼 press/release, 휠, RGB 확인
 - [x] 기본 입력 차단과 Karabiner 충돌 확인 (아직 Karabiner 불필요)
 - [x] 음성 입력(VoiceInk) 한국어 받아쓰기 및 트리거 검증
-- [ ] Paseo 설치, CLI/SDK/plugin/event/provider 지원 범위 확인
+- [x] Paseo CLI·이벤트·프로바이더 지원 확인 (CLI와 주기 조회로 충분, SDK·플러그인은 아직 불필요)
 
 ### Phase 1 — Input MVP
 - [ ] 8~10개 핵심 명령 및 레이어 설정

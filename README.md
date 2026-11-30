@@ -125,6 +125,38 @@ RGB is a feedback channel, not decoration:
 
 Provide equivalent on-screen status. Enable approval only when its target and scope are visible; require additional confirmation for high-risk actions.
 
+### Top-down operation (in use since 2026-11-30)
+
+The human talks only to HQ lead agents. Each HQ is a top-level Paseo workspace with an `AGENTS.md` describing its lead's role, delegation method and limits. Leads create their department workspaces and delegate; department leads create one session per Linear issue. The lead instructions and HQ folders are machine-local and stay out of this repository.
+
+| HQ | Lead | Below it |
+|---|---|---|
+| Secretary | Gathers mail, calendar, Slack and Linear; drafts but never sends | Other HQ leads, asked for status |
+| Moonshot | Delegates and reports | Planning, development, design and legal leads in moonshot-document; issue sessions in moonshot |
+
+Keypad (Hammerspoon modules in `macos/hammerspoon/`):
+
+| Control | Action |
+|---|---|
+| 01, 02 | Open the secretary or Moonshot lead in Paseo; the key colour shows that lead's state |
+| Mode | Open the agent waiting for a decision, or bring Paseo forward |
+| 07 | Experimental: prompt window that creates a standalone task (`acp=task`). Its purpose overlaps with talking to a lead |
+| 20 (thumb) | Push-to-talk dictation |
+| 16–19 | Mission Control, Esc, app switch, Return |
+| Wheel | Scrolls like the trackpad (natural scrolling applied) |
+| Thumbstick | Per app: Slack channels and history, Chrome and Notion tabs, Outlook items and Mail/Calendar, Paseo sessions; elsewhere page and back/forward |
+
+Verified Paseo facts:
+
+- `paseo ls -g --json` gives `id`, `status` (running, idle, closed), `labels` and `workspaceId`; leads are found by the labels `role=lead` and `hq=<name>`.
+- `paseo permit ls --json` returns `[{ id, agentId, agentShortId, name, description }]`, so a pending decision maps to its agent.
+- A deep link `paseo://h/<serverId>/agent/<agentId>` opens a session in the Paseo app.
+- `paseo send` from a person interrupts the running turn by default; the keypad sends with `--behavior queue`.
+- A new workspace's parent is the agent that created it (`PASEO_AGENT_ID`), not `PASEO_WORKSPACE_ID`. Create HQs without the variable and department workspaces from the HQ lead.
+- Claude leads in the default mode ask permission for shell commands with variables; those requests turn the lead's key yellow.
+
+Known issues: `hs.reload()` twice left Hammerspoon hung or broken, so restart the app instead. Calling `print` inside `hs -c` commands raised IPC errors, so the modules log to `/tmp/tartarus-probe.log` only. Paseo session cycling with the thumbstick works but is hard to predict.
+
 ## Context-aware input
 
 Capture on explicit request rather than continuously recording the screen. Collect the active app, pointer coordinates, selected text, URL, accessibility element and optionally a screenshot. A browser extension may add DOM context and selectors. Mapping UI elements to source files remains an open problem.
@@ -249,7 +281,7 @@ Create directories as implementation requires them. Keep machine-specific paths,
 - [x] Verify Hammerspoon button, wheel and RGB control
 - [x] Check input suppression and Karabiner conflicts (Karabiner not needed so far)
 - [x] Validate voice trigger and Korean dictation
-- [ ] Validate Paseo CLI, SDK, plugin, event and provider support
+- [x] Validate Paseo CLI, event and provider support (CLI with polling; SDK and plugins not needed yet)
 
 ### Phase 1 — Input MVP
 

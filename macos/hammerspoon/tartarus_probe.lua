@@ -15,7 +15,6 @@ M.suppressing = false
 
 local function log(message)
   local line = os.date("%Y-%m-%dT%H:%M:%S") .. " " .. message
-  print("[tartarus-probe] " .. line)
   local file = io.open(M.logPath, "a")
   if file then
     file:write(line, "\n")
@@ -73,17 +72,42 @@ local function onPress(fn)
   end
 end
 
+-- The Tartarus wheel scrolls in the same direction as the trackpad. Synthetic
+-- scroll events skip macOS natural scrolling, so apply it here.
+M.scrollLinesPerTick = 3
+
+local function naturalScrolling()
+  local value = hs.execute("defaults read -g com.apple.swipescrolldirection 2>/dev/null")
+  return not value:match("^0")
+end
+
+local function scrollWheel(action)
+  local direction = (action == "up" and 1) or (action == "down" and -1) or 0
+  if direction == 0 then return end
+  if naturalScrolling() then direction = -direction end
+  hs.eventtap.event.newScrollEvent({ 0, direction * M.scrollLinesPerTick }, {}, "line"):post()
+end
+
 M.systemActions = {
+  ["Scroll Wheel"] = scrollWheel,
   ["16"] = onPress(function() hs.spaces.toggleMissionControl() end),
   ["17"] = onPress(function() hs.eventtap.keyStroke({}, "escape") end),
   ["18"] = appSwitch,
   ["19"] = onPress(function() hs.eventtap.keyStroke({}, "return") end),
 }
 
+-- Other modules (agent_control) register handlers here: name -> fn(action).
+M.buttonHandlers = {}
+
 local function onButton(_, buttonName, buttonAction)
   log(string.format("event button=%s action=%s", tostring(buttonName), tostring(buttonAction)))
   local systemAction = M.systemActions[buttonName]
   if systemAction then systemAction(buttonAction) end
+  local handler = M.buttonHandlers[buttonName]
+  if handler then
+    local ok, err = pcall(handler, buttonAction)
+    if not ok then log("error handler button=" .. buttonName .. " " .. tostring(err)) end
+  end
   if buttonName == M.voiceButton then
     if buttonAction == "pressed" then M.voiceHold(true) end
     if buttonAction == "released" then M.voiceHold(false) end
@@ -203,6 +227,24 @@ function M.lightKey(index)
   end)
   local _, ok, err = device:backlightsCustom(colors)
   log(string.format("lightKey index=%d ok=%s err=%s", index, tostring(ok), tostring(err)))
+  return ok
+end
+
+-- Per-key colours. Keys without a colour use M.baseColor.
+M.baseColor = { red = 0, green = 0, blue = 0, alpha = 1 }
+M.keyColors = {}
+
+function M.setKeyColor(index, color)
+  local device = requireDevice()
+  if not device then return false end
+  M.keyColors[index] = color
+  local slots = {}
+  for key = 1, 20 do slots[slotForKey(key)] = key end
+  local colors = gridColors(function(slot)
+    local key = slots[slot]
+    return (key and M.keyColors[key]) or M.baseColor
+  end)
+  local _, ok = device:backlightsCustom(colors)
   return ok
 end
 
