@@ -1,5 +1,5 @@
 {
   "name": "acp-tools",
-  "description": "Token-authenticated MCP servers for agent-control-plane agents (Linear), independent of claude.ai connectors",
+  "description": "Token-authenticated MCP servers for agent-control-plane agents (Linear, Slack), independent of claude.ai connectors",
   "author": { "name": "agent-control-plane" }
 }

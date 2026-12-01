@@ -171,7 +171,7 @@ RGB는 장식보다 상태 피드백에 사용한다. 파랑=실행, 노랑=판�
 
 키패드는 paseo CLI를 최소한의 환경 변수로 실행한다. 에이전트 터미널에서 물려받은 `PASEO_*` 변수 때문에 키패드 메시지가 그 에이전트가 보낸 것처럼 기록됐기 때문이다. 기기 원래 키 입력은 Tartarus가 연결되자마자 막는다.
 
-에이전트용 Linear: `plugins/acp-tools`가 Linear 공식 MCP를 `bin/linear-mcp`로 실행한다. OAuth 대신 `~/.secrets.zsh`의 `LINEAR_API_KEY`로 인증해서, 비대화형 에이전트도 실행 엔진과 상관없이 쓸 수 있다. Claude Code는 플러그인 `acp-tools`로 불러오고(도구 `mcp__plugin_acp-tools_linear__*`, 설정 폴더마다 `claude plugin marketplace add <레포>`와 `claude plugin install acp-tools@agent-control-plane`로 설치), Codex는 `[mcp_servers.linear]`가 같은 스크립트를 가리킨다. 2026-12-01에 본 두 가지 문제를 피한다. 공용 계정의 claude.ai 커넥터가 세션 도중 끊기는 문제, 그리고 `~/.claude.json`의 Linear 설정을 실행 중인 다른 세션이 덮어쓰는 문제다.
+에이전트용 Linear: `plugins/acp-tools`가 Linear 공식 MCP를 `bin/linear-mcp`로 실행한다. OAuth 대신 `~/.secrets.zsh`의 `LINEAR_API_KEY`로 인증해서, 비대화형 에이전트도 실행 엔진과 상관없이 쓸 수 있다. Claude Code는 플러그인 `acp-tools`로 불러오고(도구 `mcp__plugin_acp-tools_linear__*`, 설정 폴더마다 `claude plugin marketplace add <레포>`와 `claude plugin install acp-tools@agent-control-plane`로 설치), Codex는 `[mcp_servers.linear]`가 같은 스크립트를 가리킨다. Slack도 `bin/slack-mcp`로 같은 방식이다. 사내 Slack 앱의 사용자 토큰 `SLACK_USER_TOKEN`으로 Slack 공식 MCP에 붙는다. 앱에서 Slack MCP 사용을 켜고, 검색·읽기·`chat:write` 사용자 권한을 줘야 한다. 2026-12-01에 본 두 가지 문제를 피한다. 공용 계정의 claude.ai 커넥터가 세션 도중 끊기는 문제, 그리고 `~/.claude.json`의 Linear 설정을 실행 중인 다른 세션이 덮어쓰는 문제다.
 
 알려진 문제: `hs.reload()` 뒤에 Hammerspoon이 멈추거나 오류가 난 적이 두 번 있어, 설정을 바꿀 때는 앱을 재시작한다. `hs -c` 명령 안에서 `print`를 부르면 IPC 오류가 나서, 모듈은 `/tmp/tartarus-probe.log`에만 기록한다. 썸스틱으로 Paseo 세션을 넘기는 기능은 동작하지만 순서를 예측하기 어렵다.
 
