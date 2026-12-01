@@ -56,18 +56,18 @@ M.config = {
   holdSeconds = 1,
   pollSeconds = 3,
   serverId = nil, -- Paseo server id for deep links (paseo://h/<server>/agent/<id>)
-  -- Keys 11-14 are a scale of agreement: 11 no (0), 12 unsure (0.5),
-  -- 13 yes (1), 14 no basis to judge (NaN).
+  -- Keys 6-9 are a scale of agreement: 6 no (0), 7 unsure (0.5),
+  -- 8 yes (1), 9 no basis to judge (NaN).
   -- Quick replies typed into the Paseo session on screen: button -> text.
   quickReplies = {
-    ["12"] = "판단이 안 서. 선택지와 장단점을 비교해서 다시 제안해",
-    ["14"] = "판단할 근거가 없어. 확인해서 근거와 함께 짧게 보고해",
+    ["7"] = "판단이 안 서. 선택지와 장단점을 비교해서 다시 제안해",
+    ["9"] = "판단할 근거가 없어. 확인해서 근거와 함께 짧게 보고해",
   },
   -- Decision keys: answer a pending permission of the session on screen, or
   -- send the text when there is none.
   decisions = {
-    ["11"] = { permit = "deny", text = "반대. 그 방법은 하지 말고 멈춰" },
-    ["13"] = { permit = "allow", text = "동의. 그대로 진행해" },
+    ["6"] = { permit = "deny", text = "반대. 그 방법은 하지 말고 멈춰" },
+    ["8"] = { permit = "allow", text = "동의. 그대로 진행해" },
   },
 }
 

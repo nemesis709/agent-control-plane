@@ -69,14 +69,14 @@ end
 
 M.systemActions = {
   ["Scroll Wheel"] = scrollWheel,
-  -- Row 2: tabs and windows.
-  ["6"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "t") end),
-  ["7"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "z") end),
+  -- Row 3: tabs and windows (row 2 holds the agent keys).
+  ["11"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "t") end),
+  ["12"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "z") end),
   -- Window halves through Magnet's own shortcuts (Ctrl+Option+Left/Right).
-  ["8"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "left") end),
-  ["9"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "right") end),
-  ["10"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
-  ["15"] = onPress(function() hs.spaces.toggleMissionControl() end),
+  ["13"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "left") end),
+  ["14"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "right") end),
+  ["15"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
+  ["10"] = onPress(function() hs.spaces.toggleMissionControl() end),
   -- Bottom row: select all, copy, paste, Return.
   ["16"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "a") end),
   ["17"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "c") end),
