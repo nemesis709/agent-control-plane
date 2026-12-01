@@ -1,7 +1,26 @@
-# Experimental webhook gateway
+# Event gateway and keypad bridge (experimental)
 
-Scope: receive human-created/updated assigned Linear issues and Slack events, durably queue metadata, send to the existing secretary via the public Paseo SDK. No department routing, issue mutation, agent creation, or new UI. Existing Hammerspoon CLI remains unchanged as fallback. This prototype requires explicit configuration and has not been tested against a live daemon.
+Two Node programs on the Paseo TypeScript SDK (`@getpaseo/client`, latest release, no lockfile). Neither listens on a network port.
 
-Node 22.13+; run npm install in gateway and npm test, then npm start. Pin the SDK version and commit a lockfile after compatibility testing. Environment (never commit secrets): SLACK_SIGNING_SECRET, SLACK_USER_ID, SLACK_TEAM_ID, LINEAR_WEBHOOK_SECRET, LINEAR_USER_ID, LINEAR_ORGANIZATION_ID, PASEO_SECRETARY_ID, ACP_QUEUE_PATH (absolute private local SQLite path), optional PASEO_URL, PASEO_PASSWORD, PORT. Use a protected local environment file or secret manager. Bind only localhost; expose only the two webhook paths through a stable HTTPS tunnel. Configure Slack Events API and Linear issue webhooks with their respective signing secrets. Slack app mentions are not equivalent to personal mentions: the prototype accepts only app_mention events explicitly containing the configured human mention, and DM events delivered to the app; ordinary personal DMs require separate authorized event access. Linear comments are not included yet. Check real signed payloads before enabling.
+## Gateway (`npm start`)
 
-The queue stores only source/event/resource identifiers, not message bodies. Duplicate delivery IDs are ignored. The worker checks secretary idle status and does not intentionally interrupt; the five-second timer drains stored events, not external services or LLM polling. The check and run are not atomic. Ambiguous sends, permission waits and interrupted process deliveries are marked uncertain and never automatically replayed; inspect the SQLite queue manually. Configure the secretary MCP and HQ intake policy before enabling. Remote pairing and full hardware state migration remain unverified. Do not expose Paseo or the database.
+Takes Slack and Linear events for the person and hands them to the secretary HQ lead, which classifies and delegates them under its intake policy. Events are not limited to engineering work.
+
+- **Slack:** Socket Mode. This Mac opens an outbound WebSocket, so no public URL or signing secret is needed. Accepts direct messages to the app and app mentions that also mention the person. Ordinary DMs between people are not delivered to apps.
+- **Linear:** polls issues assigned to the API key's user every `LINEAR_POLL_SECONDS` (default 300). Changes the person made are skipped. The first run starts from now.
+- **Queue:** SQLite at `ACP_QUEUE_PATH`. Stores only source, type and identifiers, never message bodies. A burst of changes to one issue or thread waits as one event. Interrupted deliveries are marked `uncertain` and not replayed.
+- **Delivery:** finds the secretary by the labels `role=lead`, `hq=secretary` (`ACP_SECRETARY_HQ`), and sends only while it is idle with no pending permission. `send()` returns once the message is accepted.
+
+Environment (keep it out of Git): `ACP_QUEUE_PATH`, `SLACK_APP_TOKEN` (xapp-, `connections:write`) with `SLACK_USER_ID` and `SLACK_TEAM_ID`, and/or `LINEAR_API_KEY`; optional `LINEAR_POLL_SECONDS`, `ACP_SECRETARY_HQ`, `PASEO_URL`, `PASEO_PASSWORD`.
+
+Not verified yet: a real Slack app over Socket Mode, the Linear GraphQL query against a real key (including which history entry `history(first: 1)` returns), and delivery to the real secretary.
+
+## Keypad bridge (`npm run bridge`)
+
+Hammerspoon starts `src/bridge.ts` once (`hs.task`) and keeps it running. It pushes agent state as JSON lines on stdout (agents with pending permissions, in the shape of `paseo ls --json`) and takes `send` and `permit` commands on stdin. The keypad uses it while it is live and falls back to the paseo CLI when it is missing, stalled or exits. The bridge is local only; with a remote `host` the keypad stays on the CLI.
+
+Verified on 2026-12-01 against Paseo 0.18.2: push updates without polling, `send` recorded as a person's message, and allowing a real permission request. The daemon also reports success for unknown permission ids, so the keypad sends only ids from the current pending list.
+
+## Checks
+
+`npm test` covers the event filters. `scripts/doctor.sh` warns when the installed SDK differs from the daemon version and reports whether the bridge is live.
