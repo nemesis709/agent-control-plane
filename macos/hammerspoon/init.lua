@@ -37,6 +37,12 @@ local agentOptions = config.agent or {}
 agentOptions.projects = agentOptions.projects or {
   { name = "agent-control-plane", cwd = repoDir },
 }
+-- The SDK bridge runs only when the gateway dependencies are installed
+-- (scripts/install.sh runs npm install); otherwise the keypad uses the CLI.
+local bridgeScript = repoDir .. "/gateway/src/bridge.ts"
+if hs.fs.attributes(repoDir .. "/gateway/node_modules/@getpaseo/client") and agentOptions.bridgeScript == nil then
+  agentOptions.bridgeScript = bridgeScript
+end
 agentControl = require("agent_control")
 agentControl.start(tartarusProbe, agentOptions)
 

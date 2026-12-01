@@ -97,6 +97,26 @@ else
   fail "paseo CLI not found"
 fi
 
+echo "SDK bridge"
+sdk_json="$REPO/gateway/node_modules/@getpaseo/client/package.json"
+if [ -f "$sdk_json" ]; then
+  sdk="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$sdk_json")"
+  daemon="$(env -u PASEO_AGENT_ID paseo status --json 2>/dev/null | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("daemonVersion",""))' 2>/dev/null)"
+  if [ -n "$daemon" ] && [ "$sdk" != "$daemon" ]; then
+    warn "SDK $sdk differs from Paseo daemon $daemon (run scripts/install.sh to update)"
+  else
+    ok "SDK $sdk matches the Paseo daemon"
+  fi
+  state="$(hs_eval 'local s=agentControl and agentControl.bridgeState and agentControl.bridgeState(); return s and (tostring(s.running).." "..tostring(s.live).." "..tostring(s.restarts)) or "none"')"
+  case "$state" in
+    "true true "*) ok "bridge live (keypad uses SDK push updates)" ;;
+    none|"") warn "bridge not available (keypad uses the CLI)" ;;
+    *) warn "bridge not live: running/live/restarts = $state (keypad falls back to the CLI)" ;;
+  esac
+else
+  warn "SDK not installed; keypad uses the CLI (run scripts/install.sh)"
+fi
+
 echo "Voice"
 if pgrep -f VoiceInk.app/Contents/MacOS >/dev/null; then
   ok "VoiceInk running"

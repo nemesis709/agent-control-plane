@@ -31,6 +31,12 @@ end
 M.config = {
   paseoPath = defaultPaseoPath(),
   host = nil, -- Paseo daemon endpoint or pairing URL; nil uses this Mac
+  bridgeScript = nil, -- gateway/src/bridge.ts; set by init.lua when the SDK is installed
+  nodePath = (function()
+    for _, path in ipairs({ "/opt/homebrew/bin/node", "/usr/local/bin/node" }) do
+      if hs.fs.attributes(path) then return path end
+    end
+  end)(),
   taskLabel = { key = "acp", value = "task" },
   provider = "claude",
   mode = "plan",
@@ -370,7 +376,227 @@ local function render(key, state)
   log("key=" .. key .. " state=" .. state)
 end
 
+-- Applies one view of Paseo state (agents and pending permissions) to the
+-- keys. Fed by the SDK bridge when it runs, otherwise by CLI polling.
+local function applyState(agents, permissions)
+  pendingAgentId = permissions[1] and permissions[1].agentId or nil
+  pendingRequests = permissions
+  lastAgents = agents
+
+  -- Session order: leads first (config order), then the other open agents
+  -- grouped by workspace. Within a workspace an agent keeps the position it
+  -- had when first seen, so activity does not reshuffle the list.
+  local order, seen = {}, {}
+  for _, lead in ipairs(M.config.leads) do
+    for _, agent in ipairs(agents) do
+      if hasLabel(agent, "role", "lead") and hasLabel(agent, "hq", lead.hq)
+        and agent.status ~= "closed" and not seen[agent.id] then
+        table.insert(order, agent.id); seen[agent.id] = true
+      end
+    end
+  end
+  local workspaces, byWorkspace = {}, {}
+  for _, agent in ipairs(agents) do
+    if agent.status ~= "closed" and not seen[agent.id] then
+      firstSeen[agent.id] = firstSeen[agent.id] or nextSeen()
+      local ws = agent.workspaceId or ""
+      if not byWorkspace[ws] then
+        byWorkspace[ws] = {}
+        table.insert(workspaces, ws)
+      end
+      table.insert(byWorkspace[ws], agent.id)
+    end
+  end
+  table.sort(workspaces, function(a, b)
+    return (workspaceRank[a] or math.huge) < (workspaceRank[b] or math.huge)
+      or ((workspaceRank[a] or math.huge) == (workspaceRank[b] or math.huge) and a < b)
+  end)
+  for _, ws in ipairs(workspaces) do
+    table.sort(byWorkspace[ws], function(a, b) return firstSeen[a] < firstSeen[b] end)
+    for _, id in ipairs(byWorkspace[ws]) do table.insert(order, id) end
+  end
+  sessionOrder = order
+
+  local tasks = {}
+  for _, agent in ipairs(agents) do
+    if hasLabel(agent, M.config.taskLabel.key, M.config.taskLabel.value) then
+      table.insert(tasks, agent)
+    end
+  end
+  render(M.config.newTaskKey, stateOf(tasks, permissions))
+
+  -- Slots: each colours by its session plus every descendant, found
+  -- through the paseo.parent-agent-id label. Lead fallbacks also include
+  -- agents carrying the lead's hq label.
+  local byId, children, listed = {}, {}, {}
+  for _, agent in ipairs(agents) do
+    listed[agent.id] = true
+    if agent.status ~= "closed" then
+      byId[agent.id] = agent
+      local parent = type(agent.labels) == "table" and agent.labels["paseo.parent-agent-id"]
+      if parent then
+        children[parent] = children[parent] or {}
+        table.insert(children[parent], agent)
+      end
+    end
+  end
+  local leadByButton = {}
+  for _, lead in ipairs(M.config.leads) do leadByButton[lead.button] = lead end
+
+  for _, slot in ipairs(M.config.slots) do
+    local id = pins[slot.button]
+    local cleared = id == EMPTY
+    if cleared then id = nil end
+    -- Free a pin only when its session is gone from the list (archived or
+    -- deleted). A closed session, as after a daemon restart, keeps its pin.
+    if id and not listed[id] then
+      pins[slot.button] = nil
+      hs.settings.set(SLOT_SETTINGS, pins)
+      log("slot=" .. slot.button .. " freed")
+      id = nil
+    end
+    local lead = leadByButton[slot.button]
+    if not id and lead and not cleared then
+      for _, agent in ipairs(agents) do
+        if hasLabel(agent, "role", "lead") and hasLabel(agent, "hq", lead.hq)
+          and byId[agent.id] then
+          id = agent.id
+          break
+        end
+      end
+    end
+    slotTarget[slot.button] = id
+
+    local family, inFamily = {}, {}
+    local function add(agent)
+      if agent and not inFamily[agent.id] then
+        inFamily[agent.id] = true
+        table.insert(family, agent)
+        for _, child in ipairs(children[agent.id] or {}) do add(child) end
+      end
+    end
+    if id then add(byId[id]) end
+    if id and lead and pins[slot.button] == nil then
+      for _, agent in ipairs(agents) do
+        if byId[agent.id] and hasLabel(agent, "hq", lead.hq) then add(agent) end
+      end
+    end
+    slotPending[slot.button] = {}
+    for _, agent in ipairs(family) do
+      if agent.id ~= id and waitsForPermission(agent.id, permissions) then
+        table.insert(slotPending[slot.button], agent.id)
+      end
+    end
+    if id and waitsForPermission(id, permissions) then
+      table.insert(slotPending[slot.button], 1, id)
+    end
+    render(slot.key, #family > 0 and stateOf(family, permissions) or "idle")
+  end
+end
+
+-- Paseo SDK bridge ------------------------------------------------------------
+-- A long-running Node process (gateway/src/bridge.ts) holds an SDK connection,
+-- pushes agent state as JSON lines and takes commands on stdin. While it is
+-- live the keypad skips CLI polling; when it is missing or dies, the CLI
+-- fallback below keeps every key working.
+
+local bridge = { task = nil, buffer = "", connected = false, lastAgentsAt = 0, nextId = 0, callbacks = {}, restarts = 0 }
+
+local function now() return hs.timer.secondsSinceEpoch() end
+
+-- The bridge republishes at least every 30 s, so older state means it stalled.
+local function bridgeLive()
+  return bridge.task ~= nil and bridge.connected and (now() - bridge.lastAgentsAt) < 75
+end
+
+local function onBridgeLine(line)
+  local ok, message = pcall(hs.json.decode, line)
+  if not ok or type(message) ~= "table" then return end
+  if message.type == "status" then
+    bridge.connected = message.connected == true
+    if not bridge.connected then log("bridge disconnected: " .. tostring(message.error)) end
+  elseif message.type == "agents" and type(message.agents) == "table" then
+    bridge.connected = true
+    bridge.lastAgentsAt = now()
+    bridge.restarts = 0
+    local permissions = {}
+    for _, agent in ipairs(message.agents) do
+      for _, request in ipairs(agent.pendingPermissions or {}) do
+        table.insert(permissions, { id = request.id, agentId = agent.id, description = request.description })
+      end
+    end
+    applyState(message.agents, permissions)
+  elseif message.type == "result" then
+    local callback = bridge.callbacks[message.id]
+    bridge.callbacks[message.id] = nil
+    if callback then callback(message.ok == true, message.error) end
+  end
+end
+
+local startBridge
+
+local function onBridgeExit(exitCode)
+  log("bridge exited code=" .. tostring(exitCode))
+  bridge.task, bridge.connected, bridge.buffer = nil, false, ""
+  for id, callback in pairs(bridge.callbacks) do
+    bridge.callbacks[id] = nil
+    callback(false, "bridge exited")
+  end
+  if bridge.restarts < 5 then
+    bridge.restarts = bridge.restarts + 1
+    hs.timer.doAfter(10 * bridge.restarts, function() startBridge() end)
+  end
+end
+
+startBridge = function()
+  local script, node = M.config.bridgeScript, M.config.nodePath
+  -- Remote daemons use the CLI's pairing link; the SDK bridge is local only.
+  if bridge.task or not script or not node or M.config.host then return end
+  local task = hs.task.new(node, onBridgeExit, function(_, stdout, stderr)
+    if stdout and stdout ~= "" then
+      bridge.buffer = bridge.buffer .. stdout
+      while true do
+        local index = bridge.buffer:find("\n", 1, true)
+        if not index then break end
+        local line = bridge.buffer:sub(1, index - 1)
+        bridge.buffer = bridge.buffer:sub(index + 1)
+        if line ~= "" then onBridgeLine(line) end
+      end
+    end
+    if stderr and stderr ~= "" then log("bridge stderr " .. stderr:sub(1, 200)) end
+    return true
+  end, { "--experimental-strip-types", "--no-warnings", script })
+  if not task then return end
+  task:setEnvironment(cliEnvironment())
+  task:setWorkingDirectory(script:match("^(.*)/src/[^/]+$") or "/")
+  if task:start() then
+    bridge.task = task
+    log("bridge started")
+  end
+end
+
+-- Sends one command to the bridge; onDone(ok, error) runs on its result.
+local function bridgeCommand(command, onDone)
+  bridge.nextId = bridge.nextId + 1
+  local id = "k" .. bridge.nextId
+  command.id = id
+  bridge.callbacks[id] = onDone
+  bridge.task:setInput(hs.json.encode(command) .. "\n")
+  hs.timer.doAfter(10, function()
+    local callback = bridge.callbacks[id]
+    if callback then
+      bridge.callbacks[id] = nil
+      callback(false, "timeout")
+    end
+  end)
+end
+
+function M.bridgeState()
+  return { running = bridge.task ~= nil, live = bridgeLive(), restarts = bridge.restarts }
+end
+
 function M.poll()
+  if bridgeLive() then return end
   if polling then return end
   polling = true
   paseo({ "ls", "-g", "--json" }, function(okAgents, agentsOut)
@@ -379,119 +605,7 @@ function M.poll()
       local agents = okAgents and decodeList(agentsOut) or nil
       if agents == nil then return end
       local permissions = okPermits and decodeList(permitsOut) or {}
-      pendingAgentId = permissions[1] and permissions[1].agentId or nil
-      pendingRequests = permissions
-      lastAgents = agents
-
-      -- Session order: leads first (config order), then the other open agents
-      -- grouped by workspace. Within a workspace an agent keeps the position it
-      -- had when first seen, so activity does not reshuffle the list.
-      local order, seen = {}, {}
-      for _, lead in ipairs(M.config.leads) do
-        for _, agent in ipairs(agents) do
-          if hasLabel(agent, "role", "lead") and hasLabel(agent, "hq", lead.hq)
-            and agent.status ~= "closed" and not seen[agent.id] then
-            table.insert(order, agent.id); seen[agent.id] = true
-          end
-        end
-      end
-      local workspaces, byWorkspace = {}, {}
-      for _, agent in ipairs(agents) do
-        if agent.status ~= "closed" and not seen[agent.id] then
-          firstSeen[agent.id] = firstSeen[agent.id] or nextSeen()
-          local ws = agent.workspaceId or ""
-          if not byWorkspace[ws] then
-            byWorkspace[ws] = {}
-            table.insert(workspaces, ws)
-          end
-          table.insert(byWorkspace[ws], agent.id)
-        end
-      end
-      table.sort(workspaces, function(a, b)
-        return (workspaceRank[a] or math.huge) < (workspaceRank[b] or math.huge)
-          or ((workspaceRank[a] or math.huge) == (workspaceRank[b] or math.huge) and a < b)
-      end)
-      for _, ws in ipairs(workspaces) do
-        table.sort(byWorkspace[ws], function(a, b) return firstSeen[a] < firstSeen[b] end)
-        for _, id in ipairs(byWorkspace[ws]) do table.insert(order, id) end
-      end
-      sessionOrder = order
-
-      local tasks = {}
-      for _, agent in ipairs(agents) do
-        if hasLabel(agent, M.config.taskLabel.key, M.config.taskLabel.value) then
-          table.insert(tasks, agent)
-        end
-      end
-      render(M.config.newTaskKey, stateOf(tasks, permissions))
-
-      -- Slots: each colours by its session plus every descendant, found
-      -- through the paseo.parent-agent-id label. Lead fallbacks also include
-      -- agents carrying the lead's hq label.
-      local byId, children, listed = {}, {}, {}
-      for _, agent in ipairs(agents) do
-        listed[agent.id] = true
-        if agent.status ~= "closed" then
-          byId[agent.id] = agent
-          local parent = type(agent.labels) == "table" and agent.labels["paseo.parent-agent-id"]
-          if parent then
-            children[parent] = children[parent] or {}
-            table.insert(children[parent], agent)
-          end
-        end
-      end
-      local leadByButton = {}
-      for _, lead in ipairs(M.config.leads) do leadByButton[lead.button] = lead end
-
-      for _, slot in ipairs(M.config.slots) do
-        local id = pins[slot.button]
-        local cleared = id == EMPTY
-        if cleared then id = nil end
-        -- Free a pin only when its session is gone from the list (archived or
-        -- deleted). A closed session, as after a daemon restart, keeps its pin.
-        if id and not listed[id] then
-          pins[slot.button] = nil
-          hs.settings.set(SLOT_SETTINGS, pins)
-          log("slot=" .. slot.button .. " freed")
-          id = nil
-        end
-        local lead = leadByButton[slot.button]
-        if not id and lead and not cleared then
-          for _, agent in ipairs(agents) do
-            if hasLabel(agent, "role", "lead") and hasLabel(agent, "hq", lead.hq)
-              and byId[agent.id] then
-              id = agent.id
-              break
-            end
-          end
-        end
-        slotTarget[slot.button] = id
-
-        local family, inFamily = {}, {}
-        local function add(agent)
-          if agent and not inFamily[agent.id] then
-            inFamily[agent.id] = true
-            table.insert(family, agent)
-            for _, child in ipairs(children[agent.id] or {}) do add(child) end
-          end
-        end
-        if id then add(byId[id]) end
-        if id and lead and pins[slot.button] == nil then
-          for _, agent in ipairs(agents) do
-            if byId[agent.id] and hasLabel(agent, "hq", lead.hq) then add(agent) end
-          end
-        end
-        slotPending[slot.button] = {}
-        for _, agent in ipairs(family) do
-          if agent.id ~= id and waitsForPermission(agent.id, permissions) then
-            table.insert(slotPending[slot.button], agent.id)
-          end
-        end
-        if id and waitsForPermission(id, permissions) then
-          table.insert(slotPending[slot.button], 1, id)
-        end
-        render(slot.key, #family > 0 and stateOf(family, permissions) or "idle")
-      end
+      applyState(agents, permissions)
     end)
   end)
 end
@@ -537,11 +651,16 @@ function M.quickReply(text)
     notice("어느 세션인지 모르겠어. Paseo에서 세션을 열어줘")
     return
   end
-  paseo({ "send", "--no-wait", "--behavior", "steer", agentId, text }, function(ok)
+  local function done(ok)
     if not ok then notice("보내지 못했어") end
     log("quick reply ok=" .. tostring(ok))
     if ok then M.poll() end
-  end)
+  end
+  if bridgeLive() then
+    bridgeCommand({ cmd = "send", agentId = agentId, text = text }, done)
+  else
+    paseo({ "send", "--no-wait", "--behavior", "steer", agentId, text }, done)
+  end
 end
 
 -- Answers the pending permission of the session on screen; otherwise sends
@@ -563,12 +682,19 @@ function M.decide(decision)
     M.quickReply(decision.text)
     return
   end
-  paseo({ "permit", decision.permit, request.agentId, request.id }, function(ok)
+  local function done(ok)
     local verb = decision.permit == "allow" and "허용" or "거부"
     if not ok then notice(verb .. "하지 못했어") end
     log("permit " .. decision.permit .. " ok=" .. tostring(ok))
     if ok then M.poll() end
-  end)
+  end
+  -- Only ids from the current pending list are sent: the daemon also reports
+  -- success for unknown request ids.
+  if bridgeLive() then
+    bridgeCommand({ cmd = "permit", agentId = request.agentId, requestId = request.id, allow = decision.permit == "allow" }, done)
+  else
+    paseo({ "permit", decision.permit, request.agentId, request.id }, done)
+  end
 end
 
 -- Wildcard slots --------------------------------------------------------------
@@ -683,6 +809,13 @@ function M.start(tartarusProbe, options)
       function() holdSlot(slot) end
     )
   end
+  local previousShutdown = hs.shutdownCallback
+  hs.shutdownCallback = function()
+    if bridge.task then bridge.task:terminate() end
+    if previousShutdown then previousShutdown() end
+  end
+  startBridge()
+
   if pollTimer then pollTimer:stop() end
   pollTimer = hs.timer.doEvery(M.config.pollSeconds, M.poll)
   lastKeyStates = {}

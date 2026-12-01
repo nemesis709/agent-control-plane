@@ -36,3 +36,6 @@ logs/
 .DS_Store
 .idea/
 .vscode/
+
+# The gateway follows the latest Paseo SDK, so no lockfile is kept.
+gateway/package-lock.json
