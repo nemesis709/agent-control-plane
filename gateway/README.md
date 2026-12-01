@@ -6,12 +6,12 @@ Two Node programs on the Paseo TypeScript SDK (`@getpaseo/client`, latest releas
 
 Takes Slack and Linear events for the person and hands them to the secretary HQ lead, which classifies and delegates them under its intake policy. Events are not limited to engineering work.
 
-- **Slack:** Socket Mode. This Mac opens an outbound WebSocket, so no public URL or signing secret is needed. Accepts direct messages to the app and app mentions that also mention the person. Ordinary DMs between people are not delivered to apps.
+- **Slack:** Socket Mode with events the app receives on behalf of the person (user-scope `message.channels`, `message.groups`, `message.im`, `message.mpim`). This Mac opens an outbound WebSocket, so no public URL or signing secret is needed. Keeps DMs and group DMs others send to the person and channel messages that mention the person; the person's own messages, bots and edits are dropped. Reading the person's DMs usually needs workspace admin approval.
 - **Linear:** polls issues assigned to the API key's user every `LINEAR_POLL_SECONDS` (default 300). Changes the person made are skipped. The first run starts from now.
 - **Queue:** SQLite at `ACP_QUEUE_PATH`. Stores only source, type and identifiers, never message bodies. A burst of changes to one issue or thread waits as one event. Interrupted deliveries are marked `uncertain` and not replayed.
 - **Delivery:** finds the secretary by the labels `role=lead`, `hq=secretary` (`ACP_SECRETARY_HQ`), and sends only while it is idle with no pending permission. `send()` returns once the message is accepted.
 
-Environment (keep it out of Git): `ACP_QUEUE_PATH`, `SLACK_APP_TOKEN` (xapp-, `connections:write`) with `SLACK_USER_ID` and `SLACK_TEAM_ID`, and/or `LINEAR_API_KEY`; optional `LINEAR_POLL_SECONDS`, `ACP_SECRETARY_HQ`, `PASEO_URL`, `PASEO_PASSWORD`.
+Environment (keep it out of Git): `ACP_QUEUE_PATH`, `SLACK_APP_TOKEN` (xapp-, `connections:write`) with `SLACK_USER_ID` and `SLACK_TEAM_ID`; install the app with the user scopes `channels:history`, `groups:history`, `im:history`, `mpim:history`, and/or `LINEAR_API_KEY`; optional `LINEAR_POLL_SECONDS`, `ACP_SECRETARY_HQ`, `PASEO_URL`, `PASEO_PASSWORD`.
 
 Not verified yet: a real Slack app over Socket Mode, the Linear GraphQL query against a real key (including which history entry `history(first: 1)` returns), and delivery to the real secretary.
 
