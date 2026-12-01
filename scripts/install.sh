@@ -46,6 +46,16 @@ else
   manual+=("Install the Paseo app from its official site, then run this script again.")
 fi
 
+step "Paseo SDK bridge"
+# Follows the latest SDK on purpose: no lockfile is committed, so this picks up
+# the version that matches a freshly updated Paseo app.
+if command -v npm >/dev/null; then
+  (cd "$REPO/gateway" && npm install --no-audit --no-fund --silent) && echo "installed @getpaseo/client $(node -p "require('$REPO/gateway/node_modules/@getpaseo/client/package.json').version" 2>/dev/null)"
+else
+  echo "npm not found; the keypad will use the paseo CLI"
+  manual+=("Optional: install Node.js 22.13+ and run this script again to enable the SDK bridge.")
+fi
+
 step "Razer Synapse"
 if pgrep -f -i 'com.razer' >/dev/null; then
   echo "Razer processes are running. Synapse can conflict with hs.razer."
