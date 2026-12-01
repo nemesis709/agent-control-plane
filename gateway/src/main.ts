@@ -81,6 +81,9 @@ if (slackToken) {
   const team = required("SLACK_TEAM_ID");
   stops.push(startSlackSocket(slackToken, payload => {
     const event = slackEvent(payload, user, team);
+    // Log only the kind of event and the outcome, never content or ids.
+    const e = (payload as any)?.event ?? {};
+    log("slack event " + (e.type ?? "?") + "/" + (e.channel_type ?? "-") + " -> " + (event ? event.type : "skipped"));
     if (event && enqueue(event)) void drain();
   }, log));
 }
