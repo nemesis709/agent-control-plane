@@ -13,7 +13,7 @@ Takes Slack and Linear events for the person and hands them to the secretary HQ 
 
 Environment (keep it out of Git): `ACP_QUEUE_PATH`, `SLACK_APP_TOKEN` (xapp-, `connections:write`) with `SLACK_USER_ID` and `SLACK_TEAM_ID`; install the app with the user scopes `channels:history`, `groups:history`, `im:history`, `mpim:history`, and/or `LINEAR_API_KEY`; optional `LINEAR_POLL_SECONDS`, `ACP_SECRETARY_HQ`, `PASEO_URL`, `PASEO_PASSWORD`.
 
-Not verified yet: a real Slack app over Socket Mode, the Linear GraphQL query against a real key (including which history entry `history(first: 1)` returns), and delivery to the real secretary.
+Verified on 2026-12-01 with a real Linear key: the query follows pages (169 assigned issues changed in a week across five teams, 34 left after skipping the person's own changes) and history entries come newest first. Not verified yet: a real Slack app over Socket Mode and delivery to the real secretary.
 
 ## Keypad bridge (`npm run bridge`)
 
