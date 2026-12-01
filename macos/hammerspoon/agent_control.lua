@@ -394,8 +394,9 @@ function M.poll()
       -- Slots: each colours by its session plus every descendant, found
       -- through the paseo.parent-agent-id label. Lead fallbacks also include
       -- agents carrying the lead's hq label.
-      local byId, children = {}, {}
+      local byId, children, listed = {}, {}, {}
       for _, agent in ipairs(agents) do
+        listed[agent.id] = true
         if agent.status ~= "closed" then
           byId[agent.id] = agent
           local parent = type(agent.labels) == "table" and agent.labels["paseo.parent-agent-id"]
@@ -412,7 +413,9 @@ function M.poll()
         local id = pins[slot.button]
         local cleared = id == EMPTY
         if cleared then id = nil end
-        if id and not byId[id] then
+        -- Free a pin only when its session is gone from the list (archived or
+        -- deleted). A closed session, as after a daemon restart, keeps its pin.
+        if id and not listed[id] then
           pins[slot.button] = nil
           hs.settings.set(SLOT_SETTINGS, pins)
           log("slot=" .. slot.button .. " freed")
