@@ -2,10 +2,11 @@ import { DatabaseSync } from "node:sqlite";
 import { slackEvent, linearIssueEvent, type IncomingEvent } from "./events.ts";
 import { startSlackSocket } from "./slack.ts";
 import { fetchAssignedChanges } from "./linear.ts";
-import { connectPaseo, listAgents, findLead } from "./paseo.ts";
+import { connectPaseo, listAgents, findEventReceiver } from "./paseo.ts";
 
 // Event gateway: Slack (Socket Mode) and Linear (polling) events go into a
-// local SQLite queue and are delivered one at a time to the secretary HQ lead.
+// local SQLite queue and are delivered one at a time to the secretary HQ
+// intake session (role=intake), or its lead when there is none.
 // Nothing listens on a network port.
 
 function required(key: string): string {
@@ -54,7 +55,7 @@ async function drain() {
   try {
     const row = db.prepare("SELECT id,event FROM events WHERE state='queued' ORDER BY rowid LIMIT 1").get() as { id: string; event: string } | undefined;
     if (!row) return;
-    const lead = findLead(await listAgents(client), secretaryHq);
+    const lead = findEventReceiver(await listAgents(client), secretaryHq);
     if (!lead || lead.status !== "idle" || lead.pendingPermissions?.length) return;
     db.prepare("UPDATE events SET state='sending' WHERE id=?").run(row.id);
     try {

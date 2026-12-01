@@ -23,8 +23,14 @@ export async function listAgents(client: PaseoClient): Promise<PaseoAgent[]> {
   return agents;
 }
 
-// HQ leads carry the labels role=lead and hq=<name>. Found by label, not id,
-// so a re-created lead is picked up without configuration changes.
-export function findLead(agents: PaseoAgent[], hq: string): PaseoAgent | undefined {
-  return agents.find(a => a.labels?.role === "lead" && a.labels?.hq === hq && !a.archivedAt && a.status !== "closed");
+// HQ agents carry the labels role=<role> and hq=<name>. Found by label, not
+// id, so a re-created session is picked up without configuration changes.
+export function findByRole(agents: PaseoAgent[], hq: string, role: string): PaseoAgent | undefined {
+  return agents.find(a => a.labels?.role === role && a.labels?.hq === hq && !a.archivedAt && a.status !== "closed");
+}
+
+// External events go to the HQ's intake session (role=intake) and fall back
+// to the lead (role=lead) when the HQ has no intake session.
+export function findEventReceiver(agents: PaseoAgent[], hq: string): PaseoAgent | undefined {
+  return findByRole(agents, hq, "intake") ?? findByRole(agents, hq, "lead");
 }
