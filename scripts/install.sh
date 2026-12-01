@@ -98,6 +98,51 @@ else
   fi
 fi
 
+step "agent MCP (Linear, Slack)"
+# Token-authenticated MCP servers in plugins/acp-tools, read from ~/.secrets.zsh.
+# Installed for every Claude config dir found (default, CLAUDE_CONFIG_DIR, Orca
+# profiles) and registered in Codex.
+for var in LINEAR_API_KEY SLACK_USER_TOKEN; do
+  if [ -z "$(zsh -c "print -r -- \${$var:-}")" ]; then
+    manual+=("Add export $var=... to ~/.secrets.zsh (see README, agent MCP), then run this script again.")
+  fi
+done
+if command -v claude >/dev/null; then
+  dirs=("$HOME/.claude")
+  [ -n "${CLAUDE_CONFIG_DIR:-}" ] && dirs+=("$CLAUDE_CONFIG_DIR")
+  for d in "$HOME"/.claude-config/* "$HOME/Library/Application Support/orca/claude-profiles"/*/home; do
+    [ -f "$d/settings.json" ] && dirs+=("$d")
+  done
+  seen="|"
+  for d in "${dirs[@]}"; do
+    case "$seen" in *"|$d|"*) continue ;; esac
+    seen="$seen$d|"
+    CLAUDE_CONFIG_DIR="$d" claude plugin marketplace add "$REPO" >/dev/null 2>&1 || true
+    if CLAUDE_CONFIG_DIR="$d" claude plugin install acp-tools@agent-control-plane >/dev/null 2>&1 ||
+       CLAUDE_CONFIG_DIR="$d" claude plugin update acp-tools@agent-control-plane >/dev/null 2>&1; then
+      echo "acp-tools ready in ${d/#$HOME/~}"
+    else
+      echo "could not install acp-tools in ${d/#$HOME/~}"
+    fi
+  done
+else
+  echo "claude CLI not found; skipped the Claude plugin"
+fi
+codex_config="$HOME/.codex/config.toml"
+if [ -f "$codex_config" ]; then
+  for server in linear slack; do
+    cmd="$REPO/plugins/acp-tools/bin/$server-mcp"
+    if grep -q "^command = \"$cmd\"" "$codex_config"; then
+      echo "codex $server already set"
+    elif grep -q "^\[mcp_servers.$server\]" "$codex_config"; then
+      manual+=("Codex already has [mcp_servers.$server]; point its command at $cmd.")
+    else
+      printf '\n[mcp_servers.%s]\ncommand = "%s"\nstartup_timeout_sec = 60\n' "$server" "$cmd" >> "$codex_config"
+      echo "codex $server added"
+    fi
+  done
+fi
+
 step "restart Hammerspoon"
 osascript -e 'quit app "Hammerspoon"' >/dev/null 2>&1 || true
 sleep 2

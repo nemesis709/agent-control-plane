@@ -117,6 +117,21 @@ else
   warn "SDK not installed; keypad uses the CLI (run scripts/install.sh)"
 fi
 
+echo "Agent MCP"
+for var in LINEAR_API_KEY SLACK_USER_TOKEN; do
+  if [ -n "$(zsh -c "print -r -- \${$var:-}")" ]; then ok "$var set in ~/.secrets.zsh"; else warn "$var missing from ~/.secrets.zsh"; fi
+done
+if command -v claude >/dev/null; then
+  mcp="$(cd /tmp && timeout 120 claude mcp list 2>/dev/null)"
+  for server in linear slack; do
+    if printf '%s\n' "$mcp" | grep -q "plugin:acp-tools:$server.*Connected"; then
+      ok "acp-tools $server connected (${CLAUDE_CONFIG_DIR:-~/.claude})"
+    else
+      warn "acp-tools $server not connected (${CLAUDE_CONFIG_DIR:-~/.claude}); run scripts/install.sh"
+    fi
+  done
+fi
+
 echo "Voice"
 if pgrep -f VoiceInk.app/Contents/MacOS >/dev/null; then
   ok "VoiceInk running"

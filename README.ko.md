@@ -320,7 +320,7 @@ scripts/rollback.sh  # 링크를 지우고 이전 init.lua 를 되돌린다
 
 기기마다 다른 값(Paseo `serverId`, 원격 `host`, 대장 목록)은 `config/local/hammerspoon.lua`에 둔다. `config/hammerspoon.example.lua`에서 만들어지고 Git에는 넣지 않는다. 대장은 Mac 한 대에서만 돌린다. 다른 Mac은 대장을 따로 띄우지 않고 `host`를 그 Mac의 Paseo로 지정해서, 대장의 기억이 한 곳에 모이게 한다. `paseo pair`로 받은 페어링 링크로 Paseo 중계 서버를 거쳐 연결한다(2026-12-01 Mac 두 대에서 확인). 링크는 Git이나 채팅에 남기지 않는다.
 
-사람이 해야 하는 일: Razer Synapse가 있으면 지우고, Hammerspoon에 손쉬운 사용 권한을 주고, 받아쓰기를 설정한다(VoiceInk, Whisper large-v3-turbo, 한국어, 실시간 받아쓰기 끔, Fn 단축키, MacBook 마이크). Paseo와 받아쓰기 앱은 공식 배포 경로로 설치한다.
+`install.sh`는 찾은 Claude 설정 폴더마다(기본, `CLAUDE_CONFIG_DIR`, `~/.claude-config/*`, Orca 프로필) `acp-tools` 플러그인을 설치하고, Codex에 Linear·Slack을 등록한다. 먼저 `~/.secrets.zsh`에 `LINEAR_API_KEY`와 `SLACK_USER_TOKEN`을 넣는다. 사람이 해야 하는 일: Razer Synapse가 있으면 지우고, Hammerspoon에 손쉬운 사용 권한을 주고, 받아쓰기를 설정한다(VoiceInk, Whisper large-v3-turbo, 한국어, 실시간 받아쓰기 끔, Fn 단축키, MacBook 마이크). Paseo와 받아쓰기 앱은 공식 배포 경로로 설치한다.
 
 ## References
 
