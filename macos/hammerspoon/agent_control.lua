@@ -244,6 +244,40 @@ function M.sessionOrder()
   return sessionOrder
 end
 
+-- Moves to the previous (-1) or next (+1) open session in the workspace of the
+-- session on screen.
+function M.cycleInWorkspace(delta)
+  local onScreen = visibleSession and visibleSession() or currentSession
+  if not onScreen then
+    notice("어느 세션인지 모르겠어. Paseo에서 세션을 열어줘")
+    return
+  end
+  local workspaceId = nil
+  for _, agent in ipairs(lastAgents) do
+    if agent.id == onScreen then workspaceId = agent.workspaceId end
+  end
+  local siblings = {}
+  for _, agent in ipairs(lastAgents) do
+    if agent.workspaceId == workspaceId and agent.status ~= "closed" then
+      table.insert(siblings, agent)
+    end
+  end
+  if #siblings < 2 then return end
+  -- Stable order: the order this module first saw each session, so activity
+  -- does not reshuffle it.
+  for _, agent in ipairs(siblings) do
+    firstSeen[agent.id] = firstSeen[agent.id] or nextSeen()
+  end
+  table.sort(siblings, function(a, b) return firstSeen[a.id] < firstSeen[b.id] end)
+  local index = 1
+  for i, agent in ipairs(siblings) do
+    if agent.id == onScreen then index = i end
+  end
+  index = ((index - 1 + delta) % #siblings) + 1
+  currentSession = siblings[index].id
+  M.openAgent(currentSession)
+end
+
 -- Moves to the previous (-1) or next (+1) open Paseo session.
 function M.cycleSession(delta)
   if #sessionOrder == 0 then return end
