@@ -160,6 +160,8 @@ Verified Paseo facts:
 
 The keypad runs the paseo CLI with a minimal environment: `PASEO_*` variables inherited from an agent terminal made keypad messages appear to come from that agent. Factory key output is suppressed as soon as the device attaches.
 
+Linear for agents: `plugins/acp-tools` runs Linear's official MCP through `bin/linear-mcp`, authenticated with `LINEAR_API_KEY` from `~/.secrets.zsh` instead of OAuth, so non-interactive agents of any runtime can use it. Claude Code loads it as the plugin `acp-tools` (tools `mcp__plugin_acp-tools_linear__*`; install with `claude plugin marketplace add <repo>` and `claude plugin install acp-tools@agent-control-plane` per config dir); Codex points `[mcp_servers.linear]` at the same script. It avoids two failures seen on 2026-12-01: claude.ai connectors dropping mid-session for the shared account, and Linear settings in `~/.claude.json` being overwritten by other running sessions.
+
 Known issues: `hs.reload()` twice left Hammerspoon hung or broken, so restart the app instead. Calling `print` inside `hs -c` commands raised IPC errors, so the modules log to `/tmp/tartarus-probe.log` only. Paseo session cycling with the thumbstick works but is hard to predict.
 
 ## Context-aware input

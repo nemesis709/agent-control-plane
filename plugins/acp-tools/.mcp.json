@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "linear": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/linear-mcp"
+    }
+  }
+}
