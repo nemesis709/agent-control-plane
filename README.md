@@ -99,7 +99,7 @@ The initial hardware target is the Tartarus V2. Hammerspoon's [hs.razer](https:/
 - Per-key RGB works through `backlightsCustom`, a 4×6 grid: keys 01–15 fill slots 1–5, 7–11 and 13–17; keys 16–19 are slots 19–22, the wheel slot 23 and the thumb key slot 24.
 - Each colour channel is effectively on or off: values between 0 and 1 render as 0, so orange shows as red. Use colours built from 0 and 1 only.
 - Holding the thumb key sends a synthetic Fn that Typeless and VoiceInk both accept as their push-to-talk shortcut. macOS Dictation did not respond to a synthetic double Control.
-- Experimental bottom row: 16 Mission Control, 17 Esc, 18 app switch (each tap steps the Cmd+Tab switcher; the app is picked after 0.4 s without a tap), 19 Return to send dictated text.
+- The key layout changed while using it; the current mapping is in the keypad table under Top-down operation.
 - Hammerspoon once stopped handling events at 99% CPU after a config reload and had to be force-quit. The cause is not yet known.
 
 **Voice input:** VoiceInk with Whisper large-v3-turbo running locally, language fixed to Korean, realtime transcription off, and replacements for English terms (Redis, Kafka). Parakeet and macOS Dictation mis-transcribed mixed Korean and English. Typeless handled it without setup but its free tier is limited to 2,000 words a week.
