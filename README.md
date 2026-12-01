@@ -141,11 +141,11 @@ Keypad (Hammerspoon modules in `macos/hammerspoon/`):
 | 01–05 | Session slots. Tap to open the slot's session; tap again on it to step through its descendants (by `paseo.parent-agent-id`) that wait for a decision, then back. Hold 1 s on an empty slot to pin the session on screen (white blink); hold on the slot's own session or outside Paseo to clear it (red blink, then off); a hold on an occupied slot from another session is refused (red blink, pin kept). The colour covers the session and all its descendants. 01 and 02 fall back to the secretary and Moonshot leads (labels `role=lead`, `hq`) until the slot is pinned or cleared; a cleared slot stays empty. Pins persist in `hs.settings` and clear only when their session is archived; a closed session, as after a daemon restart, keeps its pin |
 | Mode | Reserved for layer switching |
 | 06–09 | Agreement scale for the session on screen: 6 no, 7 unsure, 8 yes, 9 no basis to judge. 6 and 8 deny or allow the session's pending permission when it has one; otherwise each key sends a fixed reply. The session on screen is found from the Paseo window title, which is the session name, and replies go through `paseo send` so the input box is never touched |
-| 10 | Mission Control |
+| 10 | Free |
 | 11–15 | New tab, undo, window to the left or right half (Magnet shortcuts), close window or tab (Cmd+W) |
 | 20 (thumb) | Push-to-talk dictation |
 | 16–19 | Select all, copy, paste, Return |
-| Wheel | Scrolls like the trackpad (natural scrolling applied) |
+| Wheel | Scrolls like the trackpad (natural scrolling applied); click toggles Mission Control |
 | Thumbstick | Per app: Slack channels and history, Chrome and Notion tabs, Outlook items and Mail/Calendar; in Paseo Up/Down walk all sessions and Left/Right move between the tabs on screen; elsewhere page and back/forward |
 
 Verified Paseo facts:

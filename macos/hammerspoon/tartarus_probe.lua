@@ -61,6 +61,11 @@ local function naturalScrolling()
 end
 
 local function scrollWheel(action)
+  -- Clicking the wheel toggles Mission Control; clicking again returns.
+  if action == "pressed" then
+    hs.spaces.toggleMissionControl()
+    return
+  end
   local direction = (action == "up" and 1) or (action == "down" and -1) or 0
   if direction == 0 then return end
   if naturalScrolling() then direction = -direction end
@@ -76,7 +81,6 @@ M.systemActions = {
   ["13"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "left") end),
   ["14"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "right") end),
   ["15"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
-  ["10"] = onPress(function() hs.spaces.toggleMissionControl() end),
   -- Bottom row: select all, copy, paste, Return.
   ["16"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "a") end),
   ["17"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "c") end),
