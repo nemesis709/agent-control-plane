@@ -25,13 +25,14 @@ M.bindings = {
     Left = key({ "cmd" }, "["),
     Right = key({ "cmd" }, "]"),
   },
-  -- Paseo has no menu shortcut for sessions, so cycle through open agents with
-  -- deep links instead. Left/Right jump between the first two leads.
+  -- Paseo has no menu shortcut for sessions, so move with deep links instead.
+  -- Up/Down walk all open sessions across workspaces; Left/Right move between
+  -- the sessions of the workspace on screen.
   Paseo = {
     Up = function() agentControl.cycleSession(-1) end,
     Down = function() agentControl.cycleSession(1) end,
-    Left = function() agentControl.talkToLead(agentControl.config.leads[1]) end,
-    Right = function() agentControl.talkToLead(agentControl.config.leads[2]) end,
+    Left = function() agentControl.cycleInWorkspace(-1) end,
+    Right = function() agentControl.cycleInWorkspace(1) end,
   },
   -- Chrome: Left/Right switch tabs (Cmd+Option+Left/Right), Up/Down page.
   ["Google Chrome"] = {

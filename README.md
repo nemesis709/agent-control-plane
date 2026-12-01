@@ -146,7 +146,7 @@ Keypad (Hammerspoon modules in `macos/hammerspoon/`):
 | 20 (thumb) | Push-to-talk dictation |
 | 16–19 | Mission Control, Esc, app switch, Return |
 | Wheel | Scrolls like the trackpad (natural scrolling applied) |
-| Thumbstick | Per app: Slack channels and history, Chrome and Notion tabs, Outlook items and Mail/Calendar, Paseo sessions; elsewhere page and back/forward |
+| Thumbstick | Per app: Slack channels and history, Chrome and Notion tabs, Outlook items and Mail/Calendar; in Paseo Up/Down walk all sessions and Left/Right move between sessions of the workspace on screen; elsewhere page and back/forward |
 
 Verified Paseo facts:
 
