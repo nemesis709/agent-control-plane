@@ -44,27 +44,6 @@ function M.voiceHold(down)
   end
 end
 
--- Bottom-row system experiment (keys 16-19).
--- Each tap of the app-switch key moves one step in the Cmd+Tab switcher. Cmd stays
--- down until no tap arrives for appSwitchHoldSeconds, which picks the app.
-M.appSwitchHoldSeconds = 0.4
-local cmdHeld = false
-local cmdReleaseTimer = nil
-
-local function appSwitch(action)
-  if action ~= "pressed" then return end
-  if not cmdHeld then
-    hs.eventtap.event.newKeyEvent(hs.keycodes.map.cmd, true):post()
-    cmdHeld = true
-  end
-  hs.eventtap.event.newKeyEvent({ "cmd" }, "tab", true):post()
-  hs.eventtap.event.newKeyEvent({ "cmd" }, "tab", false):post()
-  if cmdReleaseTimer then cmdReleaseTimer:stop() end
-  cmdReleaseTimer = hs.timer.doAfter(M.appSwitchHoldSeconds, function()
-    hs.eventtap.event.newKeyEvent(hs.keycodes.map.cmd, false):post()
-    cmdHeld = false
-  end)
-end
 
 local function onPress(fn)
   return function(action)
@@ -90,10 +69,18 @@ end
 
 M.systemActions = {
   ["Scroll Wheel"] = scrollWheel,
+  -- Row 2: frequent editing.
+  ["6"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "t") end),
+  ["7"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "z") end),
+  ["8"] = onPress(function() hs.eventtap.keyStroke({}, "escape") end),
+  -- Capture an area to the clipboard, ready to paste into a session.
+  ["9"] = onPress(function() hs.eventtap.keyStroke({ "cmd", "ctrl", "shift" }, "4") end),
+  ["10"] = onPress(function() hs.spaces.toggleMissionControl() end),
   ["15"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
-  ["16"] = onPress(function() hs.spaces.toggleMissionControl() end),
-  ["17"] = onPress(function() hs.eventtap.keyStroke({}, "escape") end),
-  ["18"] = appSwitch,
+  -- Bottom row: select all, copy, paste, Return.
+  ["16"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "a") end),
+  ["17"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "c") end),
+  ["18"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "v") end),
   ["19"] = onPress(function() hs.eventtap.keyStroke({}, "return") end),
 }
 

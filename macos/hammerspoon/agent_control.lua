@@ -42,8 +42,8 @@ M.config = {
   mode = "plan",
   projects = {},
   leads = {},
-  newTaskButton = "7",
-  newTaskKey = 7,
+  newTaskButton = nil, -- the standalone-task key was unused; key 7 is undo now
+  newTaskKey = nil,
   inboxButton = nil, -- Mode stays free for layer switching
   -- Session slots on keys 1-5. Hold a key for holdSeconds to pin the session
   -- on screen (or unpin it); tap to open the pinned session, and tap again to
@@ -423,7 +423,7 @@ local function applyState(agents, permissions)
       table.insert(tasks, agent)
     end
   end
-  render(M.config.newTaskKey, stateOf(tasks, permissions))
+  if M.config.newTaskKey then render(M.config.newTaskKey, stateOf(tasks, permissions)) end
 
   -- Slots: each colours by its session plus every descendant, found
   -- through the paseo.parent-agent-id label. Lead fallbacks also include
@@ -785,8 +785,10 @@ function M.start(tartarusProbe, options)
   probe = tartarusProbe
   for key, value in pairs(options or {}) do M.config[key] = value end
 
-  probe.buttonHandlers[M.config.newTaskButton] = function(action)
-    if action == "pressed" then M.newTask() end
+  if M.config.newTaskButton then
+    probe.buttonHandlers[M.config.newTaskButton] = function(action)
+      if action == "pressed" then M.newTask() end
+    end
   end
   if M.config.inboxButton then
     probe.buttonHandlers[M.config.inboxButton] = function(action)
