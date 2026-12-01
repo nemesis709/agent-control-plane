@@ -51,60 +51,41 @@ local function onPress(fn)
   end
 end
 
--- The Tartarus wheel scrolls in the same direction as the trackpad. Synthetic
--- scroll events skip macOS natural scrolling, so apply it here.
-M.scrollLinesPerTick = 3
-
-local function naturalScrolling()
-  local value = hs.execute("defaults read -g com.apple.swipescrolldirection 2>/dev/null")
-  return not value:match("^0")
-end
-
--- Wheel click opens the app switcher (Cmd+Tab) and keeps Cmd held: turning
--- the wheel moves through apps, and a second wheel click or a mouse click
--- picks one. It closes by itself after M.appSwitcherTimeout seconds.
-M.appSwitcherTimeout = 8
-local switcher = { open = false, timer = nil, mouseTap = nil }
+-- Wheel: a click toggles Mission Control; turning it switches apps. The first
+-- tick opens the Cmd+Tab switcher with Cmd held, each tick moves one app, and
+-- a pause of M.appSwitchIdleSeconds releases Cmd to pick the highlighted app.
+-- The mouse handles scrolling.
+M.appSwitchIdleSeconds = 0.6
+local switcher = { open = false, timer = nil }
 
 local function closeSwitcher()
   if not switcher.open then return end
   switcher.open = false
   if switcher.timer then switcher.timer:stop(); switcher.timer = nil end
-  if switcher.mouseTap then switcher.mouseTap:stop(); switcher.mouseTap = nil end
   hs.eventtap.event.newKeyEvent(hs.keycodes.map.cmd, false):post()
 end
 
-local function stepSwitcher(modifiers)
+local function stepSwitcher(backward)
+  if not switcher.open then
+    switcher.open = true
+    hs.eventtap.event.newKeyEvent(hs.keycodes.map.cmd, true):post()
+  end
+  local modifiers = backward and { "cmd", "shift" } or { "cmd" }
   hs.eventtap.event.newKeyEvent(modifiers, "tab", true):post()
   hs.eventtap.event.newKeyEvent(modifiers, "tab", false):post()
   if switcher.timer then switcher.timer:stop() end
-  switcher.timer = hs.timer.doAfter(M.appSwitcherTimeout, closeSwitcher)
-end
-
-local function openSwitcher()
-  switcher.open = true
-  hs.eventtap.event.newKeyEvent(hs.keycodes.map.cmd, true):post()
-  stepSwitcher({ "cmd" })
-  -- A mouse click on an app in the switcher picks it; release Cmd right after.
-  switcher.mouseTap = hs.eventtap.new({ hs.eventtap.event.types.leftMouseUp }, function()
-    hs.timer.doAfter(0.05, closeSwitcher)
-    return false
-  end):start()
+  switcher.timer = hs.timer.doAfter(M.appSwitchIdleSeconds, closeSwitcher)
 end
 
 local function scrollWheel(action)
   if action == "pressed" then
-    if switcher.open then closeSwitcher() else openSwitcher() end
-    return
+    closeSwitcher()
+    hs.spaces.toggleMissionControl()
+  elseif action == "down" then
+    stepSwitcher(false)
+  elseif action == "up" then
+    stepSwitcher(true)
   end
-  local direction = (action == "up" and 1) or (action == "down" and -1) or 0
-  if direction == 0 then return end
-  if switcher.open then
-    stepSwitcher(direction < 0 and { "cmd" } or { "cmd", "shift" })
-    return
-  end
-  if naturalScrolling() then direction = -direction end
-  hs.eventtap.event.newScrollEvent({ 0, direction * M.scrollLinesPerTick }, {}, "line"):post()
 end
 
 M.systemActions = {
@@ -116,7 +97,6 @@ M.systemActions = {
   ["13"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "left") end),
   ["14"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "right") end),
   ["15"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
-  ["10"] = onPress(function() hs.spaces.toggleMissionControl() end),
   -- Bottom row: select all, copy, paste, Return.
   ["16"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "a") end),
   ["17"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "c") end),
