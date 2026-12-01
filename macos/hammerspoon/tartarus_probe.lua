@@ -67,19 +67,14 @@ local function scrollWheel(action)
   hs.eventtap.event.newScrollEvent({ 0, direction * M.scrollLinesPerTick }, {}, "line"):post()
 end
 
--- Moves the focused window to a unit rect of its screen (left or right half).
-local function moveFocusedWindow(unit)
-  local window = hs.window.focusedWindow()
-  if window then window:moveToUnit(unit, 0) end
-end
-
 M.systemActions = {
   ["Scroll Wheel"] = scrollWheel,
   -- Row 2: tabs and windows.
   ["6"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "t") end),
   ["7"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "z") end),
-  ["8"] = onPress(function() moveFocusedWindow(hs.layout.left50) end),
-  ["9"] = onPress(function() moveFocusedWindow(hs.layout.right50) end),
+  -- Window halves through Magnet's own shortcuts (Ctrl+Option+Left/Right).
+  ["8"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "left") end),
+  ["9"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "right") end),
   ["10"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
   ["15"] = onPress(function() hs.spaces.toggleMissionControl() end),
   -- Bottom row: select all, copy, paste, Return.
