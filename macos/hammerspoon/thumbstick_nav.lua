@@ -27,13 +27,14 @@ M.bindings = {
   },
   -- Paseo has no menu shortcut for sessions, so move with deep links instead.
   -- Up/Down walk all open sessions across workspaces; Left/Right move between
-  -- the sessions of the workspace on screen. The workspace order is newest
-  -- first, the reverse of Paseo's tabs, so Right steps back in that order.
+  -- the tabs on screen.
   Paseo = {
     Up = function() agentControl.cycleSession(-1) end,
     Down = function() agentControl.cycleSession(1) end,
-    Left = function() agentControl.cycleInWorkspace(1) end,
-    Right = function() agentControl.cycleInWorkspace(-1) end,
+    -- Paseo's own tab shortcuts, so new tabs that have no agent yet are
+    -- included (checked on 2026-12-01: Cmd+Shift+] moves to the next tab).
+    Left = key({ "cmd", "shift" }, "["),
+    Right = key({ "cmd", "shift" }, "]"),
   },
   -- Chrome: Left/Right switch tabs (Cmd+Option+Left/Right), Up/Down page.
   ["Google Chrome"] = {
