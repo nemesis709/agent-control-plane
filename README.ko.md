@@ -161,7 +161,7 @@ RGB는 장식보다 상태 피드백에 사용한다. 파랑=실행, 노랑=판�
 
 확인한 Paseo 사실:
 
-- `paseo ls -g --json`은 `id`, `status`(running·idle·closed), `labels`, `workspaceId`를 준다. 본부 대장은 `role=lead`, `hq=<이름>`, 총괄은 `role=dept`와 같은 `hq` 라벨을 단다. 대장 키는 `role=lead` 에이전트를 열고, 같은 `hq` 라벨을 단 전체의 상태를 색으로 보여준다.
+- `paseo ls -g --json`은 `id`, `status`(running·idle·closed), `labels`, `workspaceId`를 준다. 본부 대장은 `role=lead`, `hq=<이름>`(본부마다 하나. 새 세션으로 교대하면 라벨을 넘기고 자신은 `role=former-lead`로 바꾼다), 총괄은 `role=dept`와 같은 `hq` 라벨을 단다. 대장 키는 `role=lead` 에이전트를 열고, 같은 `hq` 라벨을 단 전체의 상태를 색으로 보여준다.
 - `paseo permit ls --json`은 `[{ id, agentId, agentShortId, name, description }]`을 준다. 대기 중인 판단을 에이전트와 연결할 수 있다.
 - `paseo://h/<serverId>/agent/<agentId>` 링크로 Paseo 앱에서 세션을 연다.
 - 사람이 `paseo send`로 보내면 기본으로 진행 중인 작업을 끊는다. `--behavior queue`는 에이전트가 보낼 때만 쓸 수 있어서, 키패드는 진행 중인 작업에 합류하는 `--behavior steer`로 보낸다.

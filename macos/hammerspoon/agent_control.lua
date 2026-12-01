@@ -504,21 +504,29 @@ local function paseoIsFront()
 end
 
 -- The Paseo window title is the name of the session on screen. Returns that
--- session's agent id when exactly one open agent has that name.
+-- session's agent id; a name shared by several open agents is resolved below.
 visibleSession = function()
   if not paseoIsFront() then return nil end
   local app = hs.application.get("Paseo")
   local window = app and app:focusedWindow()
   local title = window and window:title()
   if not title or title == "" then return nil end
-  local match = nil
+  local matches = {}
   for _, agent in ipairs(lastAgents) do
-    if agent.name == title and agent.status ~= "closed" then
-      if match then return nil end -- ambiguous name
-      match = agent.id
-    end
+    if agent.name == title and agent.status ~= "closed" then table.insert(matches, agent) end
   end
-  return match
+  if #matches == 1 then return matches[1].id end
+  -- Same name twice (for example a lead and its successor): prefer the session
+  -- last opened from the keypad, then the HQ lead; otherwise refuse to guess.
+  for _, agent in ipairs(matches) do
+    if agent.id == currentSession then return agent.id end
+  end
+  local leads = {}
+  for _, agent in ipairs(matches) do
+    if type(agent.labels) == "table" and agent.labels.role == "lead" then table.insert(leads, agent) end
+  end
+  if #leads == 1 then return leads[1].id end
+  return nil
 end
 
 -- Sends the text to the session on screen through the CLI, so whatever is in

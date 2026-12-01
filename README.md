@@ -150,7 +150,7 @@ Keypad (Hammerspoon modules in `macos/hammerspoon/`):
 
 Verified Paseo facts:
 
-- `paseo ls -g --json` gives `id`, `status` (running, idle, closed), `labels` and `workspaceId`; HQ leads carry `role=lead` and `hq=<name>`; department leads carry `role=dept` and the same `hq`. A lead key opens the `role=lead` agent and shows the state of everything with its `hq` label.
+- `paseo ls -g --json` gives `id`, `status` (running, idle, closed), `labels` and `workspaceId`; HQ leads carry `role=lead` and `hq=<name>`, one per HQ; a lead that hands over to a new session passes the labels on and marks itself `role=former-lead`; department leads carry `role=dept` and the same `hq`. A lead key opens the `role=lead` agent and shows the state of everything with its `hq` label.
 - `paseo permit ls --json` returns `[{ id, agentId, agentShortId, name, description }]`, so a pending decision maps to its agent.
 - A deep link `paseo://h/<serverId>/agent/<agentId>` opens a session in the Paseo app.
 - `paseo send` from a person interrupts the running turn by default. `--behavior queue` is only allowed from an agent, so the keypad sends with `--behavior steer`, which joins a running turn without cancelling it.
