@@ -102,7 +102,7 @@ The initial hardware target is the Tartarus V2. Hammerspoon's [hs.razer](https:/
 - The key layout changed while using it; the current mapping is in the keypad table under Top-down operation.
 - Hammerspoon once stopped handling events at 99% CPU after a config reload and had to be force-quit. The cause is not yet known.
 
-**Voice input:** VoiceInk with Whisper large-v3-turbo running locally, language fixed to Korean, realtime transcription off, and replacements for English terms (Redis, Kafka). Parakeet and macOS Dictation mis-transcribed mixed Korean and English. Typeless handled it without setup but its free tier is limited to 2,000 words a week.
+**Voice input:** VoiceInk with Whisper large-v3-turbo running locally, language fixed to Korean, realtime transcription off, and replacements for English terms (Redis, Kafka). Parakeet and macOS Dictation mis-transcribed mixed Korean and English. Typeless handled it without setup but its free tier is limited to 2,000 words a week. Cleaning up dictation with a local model (Ollama, Gemma 4 E4B) was tested and dropped: errors come from speech recognition, which text cleanup cannot undo (see [docs/studies/2026-12-01-local-llm-dictation.md](docs/studies/2026-12-01-local-llm-dictation.md)).
 
 | Layer | Example actions |
 |---|---|
