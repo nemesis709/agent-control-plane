@@ -96,7 +96,8 @@ M.systemActions = {
   -- Window halves through Magnet's own shortcuts (Ctrl+Option+Left/Right).
   ["8"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "left") end),
   ["9"] = onPress(function() hs.eventtap.keyStroke({ "ctrl", "alt" }, "right") end),
-  ["10"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
+  -- Key 15 closes the window or tab; key 10 is free.
+  ["15"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "w") end),
   -- Bottom row: select all, copy, paste, Return.
   ["16"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "a") end),
   ["17"] = onPress(function() hs.eventtap.keyStroke({ "cmd" }, "c") end),
@@ -107,7 +108,10 @@ M.systemActions = {
 -- Other modules (agent_control) register handlers here: name -> fn(action).
 M.buttonHandlers = {}
 
+local lastButtonAt = hs.timer.secondsSinceEpoch()
+
 local function onButton(_, buttonName, buttonAction)
+  lastButtonAt = hs.timer.secondsSinceEpoch()
   log(string.format("event button=%s action=%s", tostring(buttonName), tostring(buttonAction)))
   local systemAction = M.systemActions[buttonName]
   if systemAction then systemAction(buttonAction) end
@@ -152,6 +156,9 @@ function M.start()
     if previousShutdown then previousShutdown() end
   end
 
+  if M.relaunchTimer then M.relaunchTimer:stop() end
+  M.relaunchTimer = hs.timer.doEvery(60, function() M.relaunchWhenIdle() end)
+
   hs.razer.init(onDiscovery)
   log("started devices=" .. tostring(hs.razer.numDevices()))
   if M.device == nil and hs.razer.numDevices() > 0 then
@@ -182,6 +189,28 @@ end
 -- Proposed status colours from the README: running, decision, done, failed.
 -- Use only 0 or 1 per channel: on a real Tartarus V2 (2026-11-30) green = 0.8
 -- rendered as no green at all, so { 1, 0.8, 0 } showed red instead of yellow.
+-- hs.razer opens the USB device on every backlight call and leaves about ten
+-- IOKit connections open each time (measured 2026-12-03: 11 calls, 85 -> 195).
+-- After a few thousand, opening the device blocks the main thread and the
+-- whole keypad freezes. Only a new process frees them, so after
+-- M.relaunchAfterCalls calls Hammerspoon relaunches itself once the keypad
+-- and the Mac have been idle for M.relaunchIdleSeconds.
+M.relaunchAfterCalls = 200
+M.relaunchIdleSeconds = 120
+M.backlightCalls = 0
+
+local function countBacklightCall()
+  M.backlightCalls = M.backlightCalls + 1
+end
+
+function M.relaunchWhenIdle()
+  if M.backlightCalls < M.relaunchAfterCalls then return end
+  local sinceButton = hs.timer.secondsSinceEpoch() - lastButtonAt
+  if sinceButton < M.relaunchIdleSeconds or hs.host.idleTime() < M.relaunchIdleSeconds then return end
+  log("relaunch backlightCalls=" .. M.backlightCalls)
+  hs.relaunch()
+end
+
 M.statusColors = {
   running = { red = 0, green = 0, blue = 1, alpha = 1 },
   decision = { red = 1, green = 1, blue = 0, alpha = 1 },
@@ -218,6 +247,7 @@ function M.status(name)
   local _, ok, err
   if name == "idle" then
     _, ok, err = device:backlightsOff()
+    countBacklightCall()
   else
     local color = M.statusColors[name]
     if not color then
@@ -225,6 +255,7 @@ function M.status(name)
       return false
     end
     _, ok, err = device:backlightsStatic(color)
+    countBacklightCall()
   end
   log(string.format("status name=%s ok=%s err=%s", name, tostring(ok), tostring(err)))
   return ok
@@ -240,6 +271,7 @@ function M.lightKey(index)
     return slot == target and M.statusColors.decision or off
   end)
   local _, ok, err = device:backlightsCustom(colors)
+  countBacklightCall()
   log(string.format("lightKey index=%d ok=%s err=%s", index, tostring(ok), tostring(err)))
   return ok
 end
@@ -248,10 +280,11 @@ end
 M.baseColor = { red = 0, green = 0, blue = 0, alpha = 1 }
 M.keyColors = {}
 
-function M.setKeyColor(index, color)
+-- Sets several keys at once (index -> colour) with a single backlight call.
+function M.setKeyColors(changes)
   local device = requireDevice()
   if not device then return false end
-  M.keyColors[index] = color
+  for index, color in pairs(changes) do M.keyColors[index] = color end
   local slots = {}
   for key = 1, 20 do slots[slotForKey(key)] = key end
   local colors = gridColors(function(slot)
@@ -259,7 +292,12 @@ function M.setKeyColor(index, color)
     return (key and M.keyColors[key]) or M.baseColor
   end)
   local _, ok = device:backlightsCustom(colors)
+  countBacklightCall()
   return ok
+end
+
+function M.setKeyColor(index, color)
+  return M.setKeyColors({ [index] = color })
 end
 
 function M.stop()

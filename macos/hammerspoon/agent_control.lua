@@ -393,12 +393,25 @@ local function stateOf(agents, permissions)
   return anyIdle and "done" or "idle"
 end
 
+-- Colour changes from one applyState are collected here and sent in a single
+-- backlight call by flushRender: every call leaks USB connections (see
+-- tartarus_probe.lua), so fewer calls keep the keypad running longer.
+local pendingColors = nil
+
 local function render(key, state)
   if blinking[key] then return end
   if lastKeyStates[key] == state then return end
   lastKeyStates[key] = state
-  probe.setKeyColor(key, probe.statusColors[state])
+  pendingColors = pendingColors or {}
+  pendingColors[key] = probe.statusColors[state]
   log("key=" .. key .. " state=" .. state)
+end
+
+local function flushRender()
+  if not pendingColors then return end
+  local changes = pendingColors
+  pendingColors = nil
+  probe.setKeyColors(changes)
 end
 
 -- Applies one view of Paseo state (agents and pending permissions) to the
@@ -517,6 +530,7 @@ local function applyState(agents, permissions)
     end
     render(slot.key, #family > 0 and stateOf(family, permissions) or "idle")
   end
+  flushRender()
 end
 
 -- Paseo SDK bridge ------------------------------------------------------------
@@ -724,20 +738,15 @@ end
 
 -- Wildcard slots --------------------------------------------------------------
 
-local function blink(key, color, times)
+-- One flash (two backlight calls) instead of a blinking sequence: each call
+-- leaks USB connections (see tartarus_probe.lua).
+local function blink(key, color)
   blinking[key] = true
-  local off = { red = 0, green = 0, blue = 0, alpha = 1 }
-  local step = 0
-  local timer
-  timer = hs.timer.doEvery(0.15, function()
-    step = step + 1
-    probe.setKeyColor(key, (step % 2 == 1) and color or off)
-    if step >= times * 2 then
-      timer:stop()
-      blinking[key] = nil
-      lastKeyStates[key] = nil
-      M.poll()
-    end
+  probe.setKeyColor(key, color)
+  hs.timer.doAfter(0.6, function()
+    blinking[key] = nil
+    lastKeyStates[key] = nil
+    M.poll()
   end)
 end
 
@@ -756,16 +765,16 @@ local function holdSlot(slot)
     hs.settings.set(SLOT_SETTINGS, pins)
     slotTarget[slot.button] = agentId
     log("slot=" .. slot.button .. " pinned")
-    blink(slot.key, { red = 1, green = 1, blue = 1, alpha = 1 }, 3)
+    blink(slot.key, { red = 1, green = 1, blue = 1, alpha = 1 })
   elseif agentId and agentId ~= target then
     log("slot=" .. slot.button .. " occupied, pin refused")
-    blink(slot.key, red, 3)
+    blink(slot.key, red)
   elseif target then
     pins[slot.button] = EMPTY
     hs.settings.set(SLOT_SETTINGS, pins)
     slotTarget[slot.button] = nil
     log("slot=" .. slot.button .. " cleared")
-    blink(slot.key, red, 3)
+    blink(slot.key, red)
   else
     notice("꽂을 세션을 Paseo에서 먼저 열어줘")
   end
