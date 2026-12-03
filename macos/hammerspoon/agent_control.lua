@@ -92,6 +92,11 @@ local firstSeen = {} -- agent id -> first-seen counter, keeps session order stab
 local seenCounter = 0
 local function nextSeen() seenCounter = seenCounter + 1; return seenCounter end
 local workspaceRank = {} -- workspace id -> position in paseo workspace ls
+-- Workspaces confirmed gone from paseo workspace ls (archived). Agents in them
+-- can still be listed, and even wait on a permission, but are no longer shown
+-- in Paseo's sidebar, so the keypad ignores them.
+local archivedWorkspaces = {}
+local lastWorkspaceRefresh = 0
 
 local function log(message)
   if probe and probe.logPath then
@@ -161,7 +166,27 @@ local function refreshWorkspaceRank()
     for i, ws in ipairs(list) do
       if ws.workspaceId then workspaceRank[ws.workspaceId] = i end
     end
+    archivedWorkspaces = {}
+    for _, agent in ipairs(lastAgents) do
+      local ws = agent.workspaceId
+      if ws and not workspaceRank[ws] then archivedWorkspaces[ws] = true end
+    end
   end)
+end
+
+-- An agent the keypad shows: not closed and not in an archived workspace. An
+-- agent in a workspace not seen yet counts as shown and triggers a refresh, so
+-- a newly created workspace appears at once.
+local function isShown(agent)
+  if agent.status == "closed" then return false end
+  local ws = agent.workspaceId
+  if not ws then return true end
+  if archivedWorkspaces[ws] then return false end
+  if not workspaceRank[ws] and hs.timer.secondsSinceEpoch() - lastWorkspaceRefresh > 5 then
+    lastWorkspaceRefresh = hs.timer.secondsSinceEpoch()
+    refreshWorkspaceRank()
+  end
+  return true
 end
 
 local function oneLine(text, limit)
@@ -390,14 +415,14 @@ local function applyState(agents, permissions)
   for _, lead in ipairs(M.config.leads) do
     for _, agent in ipairs(agents) do
       if hasLabel(agent, "role", "lead") and hasLabel(agent, "hq", lead.hq)
-        and agent.status ~= "closed" and not seen[agent.id] then
+        and isShown(agent) and not seen[agent.id] then
         table.insert(order, agent.id); seen[agent.id] = true
       end
     end
   end
   local workspaces, byWorkspace = {}, {}
   for _, agent in ipairs(agents) do
-    if agent.status ~= "closed" and not seen[agent.id] then
+    if isShown(agent) and not seen[agent.id] then
       firstSeen[agent.id] = firstSeen[agent.id] or nextSeen()
       local ws = agent.workspaceId or ""
       if not byWorkspace[ws] then
@@ -431,7 +456,7 @@ local function applyState(agents, permissions)
   local byId, children, listed = {}, {}, {}
   for _, agent in ipairs(agents) do
     listed[agent.id] = true
-    if agent.status ~= "closed" then
+    if isShown(agent) then
       byId[agent.id] = agent
       local parent = type(agent.labels) == "table" and agent.labels["paseo.parent-agent-id"]
       if parent then
