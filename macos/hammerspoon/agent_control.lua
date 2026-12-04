@@ -141,6 +141,30 @@ local function paseo(args, onDone)
   end
 end
 
+-- Frees a slot pin once paseo inspect confirms its session is archived or
+-- deleted. Any other failure (daemon down, timeout) keeps the pin.
+local pinChecks = {} -- agent id -> true while an inspect runs
+local function confirmPinGone(button, agentId)
+  if pinChecks[agentId] then return end
+  pinChecks[agentId] = true
+  paseo({ "inspect", agentId, "--json" }, function(ok, stdout)
+    pinChecks[agentId] = nil
+    local gone = false
+    if ok then
+      local decoded, info = pcall(hs.json.decode, stdout or "")
+      gone = decoded and type(info) == "table" and (info.Archived == true or info.ArchivedAt ~= nil)
+    else
+      gone = tostring(stdout):find("AGENT_NOT_FOUND", 1, true) ~= nil
+    end
+    if gone and pins[button] == agentId then
+      pins[button] = nil
+      hs.settings.set(SLOT_SETTINGS, pins)
+      slotTarget[button] = nil
+      log("slot=" .. button .. " freed")
+    end
+  end)
+end
+
 -- Small notice at the bottom of the screen, used only when something needs
 -- attention (a failure or a key that cannot act). Success shows no notice.
 local noticeStyle = {
@@ -485,14 +509,11 @@ local function applyState(agents, permissions)
     local id = pins[slot.button]
     local cleared = id == EMPTY
     if cleared then id = nil end
-    -- Free a pin only when its session is gone from the list (archived or
-    -- deleted). A closed session, as after a daemon restart, keeps its pin.
-    if id and not listed[id] then
-      pins[slot.button] = nil
-      hs.settings.set(SLOT_SETTINGS, pins)
-      log("slot=" .. slot.button .. " freed")
-      id = nil
-    end
+    -- A pinned session missing from one list is not proof it is gone: right
+    -- after a restart the list can be incomplete (2026-12-04 slot 3 lost a
+    -- running session). Ask paseo inspect and free the pin only when the
+    -- session is archived or not found. A closed session keeps its pin.
+    if id and not listed[id] then confirmPinGone(slot.button, id) end
     local lead = leadByButton[slot.button]
     if not id and lead and not cleared then
       for _, agent in ipairs(agents) do
