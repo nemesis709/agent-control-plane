@@ -197,10 +197,17 @@ end
 -- and the Mac have been idle for M.relaunchIdleSeconds.
 M.relaunchAfterCalls = 200
 M.relaunchIdleSeconds = 120
-M.backlightCalls = 0
+-- A config reload keeps the process, and with it the leaked connections, so
+-- the count survives reloads: it is stored with the process id and reset only
+-- by a new process (2026-12-04: three reloads reset it while leaks piled up).
+local CALLS_SETTINGS = "agentControlPlane.backlightCalls"
+local saved = hs.settings.get(CALLS_SETTINGS)
+local pid = hs.processInfo.processID
+M.backlightCalls = (type(saved) == "table" and saved.pid == pid and tonumber(saved.calls)) or 0
 
 local function countBacklightCall()
   M.backlightCalls = M.backlightCalls + 1
+  hs.settings.set(CALLS_SETTINGS, { pid = pid, calls = M.backlightCalls })
 end
 
 function M.relaunchWhenIdle()
