@@ -3,6 +3,7 @@
 - [ ] Obtain design approval; inventory current keymap and permissions on both Macs.
 - [ ] Record Hammerspoon baseline: idle and active RSS/CPU, input latency, crashes, subprocess count, sleep/wake.
 - [ ] Swift PoC: enumerate Tartarus, decode all inputs, suppress only device events, render per-key RGB, reconnect.
+- [ ] In the PoC, test input while another app holds Secure Event Input, and repeated RGB updates for USB connection leaks.
 - [ ] Verify no normal keyboard interference and recovery after forced exit.
 - [ ] Port existing keymap, slots, voice, navigation and overlay with parity tests.
 - [ ] Harden TypeScript bridge: schema validation, bounded queues, freshness, exact permission target, reconnect and uncertainty handling.

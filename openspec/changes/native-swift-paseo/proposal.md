@@ -1,10 +1,18 @@
 # Native Swift control surface and Paseo runtime consolidation
 
 ## Why
-The Tartarus is a primary work input. The owner reports Hammerspoon lag, occasional exits and high memory use. Root cause is not yet established. Reduce input interruption and preserve the existing agent workflow.
+The Tartarus is a primary work input. The owner reports Hammerspoon lag, occasional exits and high memory use. Reduce input interruption and preserve the existing agent workflow.
+
+Observed causes so far (2026-12-03 to 12-04, one Mac, Hammerspoon 1.1.1, macOS 27.2.1):
+- USB connection leak: every hs.razer backlight call opens the device and leaves connections behind; after a few thousand calls opening the device blocks the main thread and the keypad freezes. Only a new process frees them. Mitigated in Lua by relaunching after 200 calls while idle, with the count kept across config reloads (macos/hammerspoon/tartarus_probe.lua).
+- Process crash: Hammerspoon exited on 2026-12-04 16:22 with EXC_BREAKPOINT in CFRelease on the main dispatch queue. Likely in hs.razer but not proven.
+- Secure Input: while another app holds Secure Event Input (a focused Chrome password field), keypad buttons stop reaching Hammerspoon and the factory key output types into the focused app, while the scroll wheel keeps working. Whether IOHIDManager in a Swift helper is also blocked under Secure Input is not verified.
+- Slot pins: a pin was cleared when one session list after a restart omitted a live session. Fixed in Lua by confirming with paseo inspect.
+
+The first two are tied to hs.razer and are the main reason to own the device in native code. The third must be tested in the Swift PoC before it counts for or against the migration.
 
 ## Baseline
-Based on experiment/tartarus-probe at 4838f270aedb5e079dce9d5a3d7f1fa7c7525791, not main. gateway/README.md records local SDK verification against Paseo 0.18.2 on 2026-12-01. Remote keypad still uses CLI; gateway and bridge are separate programs. Existing bridge uses JSONL stdio, event-triggered full list refresh (150ms coalescing), 30s reconciliation, and concurrent command handling.
+Based on main at 293cad0 (experiment/tartarus-probe merged through PR #6 on 2026-12-07, including d75e15d). gateway/README.md records local SDK verification against Paseo 0.18.2 on 2026-12-01. Remote keypad still uses CLI; gateway and bridge are separate programs. Existing bridge uses JSONL stdio, event-triggered full list refresh (150ms coalescing), 30s reconciliation, and concurrent command handling.
 
 ## Decisions
 - Swift user-session native helper replaces Hammerspoon incrementally, subject to hardware acceptance.
