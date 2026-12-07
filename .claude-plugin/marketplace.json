@@ -1,0 +1,7 @@
+{
+  "name": "agent-control-plane",
+  "owner": { "name": "agent-control-plane" },
+  "plugins": [
+    { "name": "acp-tools", "source": "./plugins/acp-tools", "description": "Token-authenticated MCP servers (Linear, Slack)" }
+  ]
+}

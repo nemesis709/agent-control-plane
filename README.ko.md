@@ -97,9 +97,9 @@ Paseo가 제공하는 실행, 세션, 워크트리, 이벤트, 권한 및 원격
 | Layer | Initial choice | Status |
 |---|---|---|
 | Hardware | Tartarus V2 | 구매 완료, 실기 검증 예정 |
-| Device / OS | Hammerspoon `hs.razer` | API 후보, 검증 필요 |
+| Device / OS | Hammerspoon `hs.razer` | 실기 검증 완료 (5장) |
 | Key remapping | Karabiner-Elements | 필요시 보조 |
-| Voice | Typeless; VoiceInk optional | 한국어 품질 및 데이터 정책 검증 |
+| Voice | VoiceInk (로컬 Whisper large-v3-turbo); Typeless 대안 | 실기 검증 완료 (5장) |
 | Context | Accessibility, screenshot, browser extension | 단계적 구현 |
 | Runtime | Paseo; Orca fallback | 비교 및 SDK 검증 |
 | Providers | Claude Code, Codex; Gemini/Grok 후보 | 실제 지원 및 인증 검증 |
@@ -120,9 +120,61 @@ Paseo가 제공하는 실행, 세션, 워크트리, 이벤트, 권한 및 원격
 | Edit | Cursor, selection, copy/paste, undo, delete |
 | Typing | 한글/영문/숫자/기호 보정; 완전한 키맵은 실험 후 결정 |
 
-엄지 버튼은 음성 입력과 레이어 전환 후보이며 방향 패드는 탐색에 사용한다. 정확한 물리 키 번호와 특수 키 인식은 실기 확인 후 확정한다.
+엄지 버튼은 음성 입력과 레이어 전환 후보이며 방향 패드는 탐색에 사용한다.
+
+**실기 검증 결과** (Tartarus V2, macOS 27.2, Hammerspoon 1.1.1, Razer Synapse 제거 상태. 검증 스크립트는 `macos/hammerspoon/tartarus_probe.lua`):
+
+- 01~19번 키는 `"1"`~`"19"`, 엄지 버튼은 `"20"`으로 들어온다. 썸스틱은 `Up`/`Down`/`Left`/`Right`, 휠은 `Scroll Wheel`(회전은 `up`/`down`, 클릭은 `pressed`/`released`), 모드 버튼은 `Mode`다.
+- `defaultKeyboardLayout(false)`로 원래 문자 입력을 막을 수 있다. hidutil 키 매핑으로 동작해 Hammerspoon을 꺼도 남으므로, 검증 스크립트는 종료·재로드 때 원래 배치로 되돌린다.
+- 키별 RGB는 `backlightsCustom`의 4×6 격자로 지정한다. 01~15번 키는 1~5, 7~11, 13~17번 칸, 16~19번 키는 19~22번 칸, 휠은 23번, 엄지 버튼은 24번 칸이다.
+- 색 채널은 사실상 켜짐/꺼짐만 있다. 0과 1 사이 값은 0으로 처리돼 주황이 빨강으로 보인다. 색은 0과 1의 조합으로만 정한다.
+- 엄지 버튼을 누르고 있으면 가짜 Fn 입력을 보낸다. Typeless와 VoiceInk 모두 이를 녹음 단축키로 받는다. macOS 기본 받아쓰기는 가짜 Control 두 번 입력에 반응하지 않았다.
+- 키 배치는 써 보면서 바뀌었다. 현재 배치는 「탑다운 운영」의 키패드 표에 있다.
+- 설정을 다시 불러온 뒤 Hammerspoon이 CPU 99%로 멈춰 이벤트를 처리하지 못한 적이 한 번 있어 강제 종료했다. 원인은 아직 모른다.
+
+**음성 입력:** VoiceInk에서 Whisper large-v3-turbo를 로컬로 실행하고, 언어는 한국어로 고정하고, 실시간 받아쓰기는 끄고, 영어 용어(Redis, Kafka)는 바꿔치기로 보정한다. Parakeet과 macOS 기본 받아쓰기는 한국어와 영어가 섞인 문장을 제대로 받아쓰지 못했다. Typeless는 설정 없이 잘 받아썼지만 무료 한도가 주당 2,000단어다. 로컬 모델(Ollama, Gemma 4 E4B)로 받아쓴 문장을 다듬는 방법도 시험했지만 쓰지 않기로 했다. 틀린 곳은 음성 인식 단계에서 생기고, 글자만 다듬어서는 되살릴 수 없었다([docs/studies/2026-12-01-local-llm-dictation.md](docs/studies/2026-12-01-local-llm-dictation.md)).
 
 RGB는 장식보다 상태 피드백에 사용한다. 파랑=실행, 노랑=판단 대기, 초록=완료, 빨강=실패, 소등=대기. 레이어별 색상과 키별 상태를 분리하고, 색상 외에도 화면에 상태를 표시한다. 승인 버튼은 대상과 범위가 화면에 표시된 경우에만 활성화하며 위험한 동작은 추가 확인한다.
+
+### 탑다운 운영 (2026-11-30부터 사용)
+
+사람은 본부 대장 에이전트하고만 대화한다. 본부마다 최상위 Paseo 워크스페이스를 두고, 대장의 역할·위임 방법·금지 사항을 `AGENTS.md`에 적는다. 대장이 부서(총괄) 워크스페이스를 만들어 일을 맡기고, 총괄은 Linear 이슈마다 세션을 만든다. 대장 지침과 본부 폴더는 이 Mac에만 두고 레포에 넣지 않는다.
+
+| 본부 | 대장 | 아래 |
+|---|---|---|
+| 비서 | 메일·일정·Slack·Linear를 모은다. 초안까지만 만들고 보내지 않는다 | 다른 본부 대장에게 진행 상황을 묻는다 |
+| 문샷 | 나눠 맡기고 보고한다 | moonshot-document의 기획·개발·디자인·법무 총괄, moonshot의 이슈 세션 |
+
+키패드 (`macos/hammerspoon/`의 Hammerspoon 모듈):
+
+| 입력 | 동작 |
+|---|---|
+| 01~05 | 세션 자리. 짧게 누르면 그 자리의 세션을 열고, 그 세션을 보면서 한 번 더 누르면 그 아래(`paseo.parent-agent-id`)에서 판단을 기다리는 세션을 차례로 연 뒤 돌아온다. 빈 자리를 1초 길게 누르면 화면의 세션을 꽂고(흰색 깜빡임), 꽂힌 세션을 보면서 또는 Paseo 밖에서 길게 누르면 비운다(빨간색 깜빡임 후 꺼짐). 다른 세션이 꽂힌 자리는 길게 눌러도 바뀌지 않는다(빨간색 깜빡임, 그대로 유지). 색은 그 세션과 모든 하위 세션의 상태다. 01·02는 꽂거나 비우기 전까지 비서·문샷 대장(`role=lead`, `hq` 라벨)을 쓴다. 비운 자리는 빈 채로 남는다. 꽂은 세션은 `hs.settings`에 남고, 세션이 보관될 때만 빠진다. 데몬 재시작 뒤처럼 세션이 닫힌(closed) 상태면 그대로 남는다 |
+| Mode | 레이어 전환용으로 비워 둔다 |
+| 06~09 | 새 탭, 되돌리기, 창을 왼쪽·오른쪽 절반으로(Magnet 단축키) |
+| 10 | 비어 있음 |
+| 11~14 | 화면에 열린 세션에 대한 동의 정도: 11 반대, 12 애매, 13 동의, 14 판단할 근거 없음. 11과 13은 그 세션에 권한 요청이 있으면 거부·허용하고, 없으면 정해진 답장을 보낸다. 화면의 세션은 Paseo 창 제목(세션 이름)으로 찾고, 답장은 `paseo send`로 보내서 입력 창을 건드리지 않는다 |
+| 15 | 창·탭 닫기 (Cmd+W) |
+| 20 (엄지) | 누르고 말하기 |
+| 16~19 | 전체 선택, 복사, 붙여넣기, Enter |
+| 휠 | 클릭하면 Mission Control을 열고 닫는다. 돌리면 앱을 바꾼다. 첫 칸에 앱 전환 화면이 열리고, 한 칸마다 앱을 하나씩 옮기고, 0.6초 멈추면 그 앱이 선택된다. 스크롤은 마우스로 한다 |
+| 썸스틱 | 앱별: Slack 채널·뒤로/앞으로, 크롬·노션 탭, 아웃룩 메일·메일/캘린더. Paseo에서는 ↑/↓가 전체 세션, ←/→가 화면의 탭을 오간다. 나머지 앱은 페이지와 뒤로/앞으로 |
+
+확인한 Paseo 사실:
+
+- `paseo ls -g --json`은 `id`, `status`(running·idle·closed), `labels`, `workspaceId`를 준다. 본부 대장은 `role=lead`, `hq=<이름>`(본부마다 하나. 새 세션으로 교대하면 라벨을 넘기고 자신은 `role=former-lead`로 바꾼다), 총괄은 `role=dept`와 같은 `hq` 라벨을 단다. 대장 키는 `role=lead` 에이전트를 열고, 같은 `hq` 라벨을 단 전체의 상태를 색으로 보여준다.
+- `paseo permit ls --json`은 `[{ id, agentId, agentShortId, name, description }]`을 준다. 대기 중인 판단을 에이전트와 연결할 수 있다.
+- `paseo://h/<serverId>/agent/<agentId>` 링크로 Paseo 앱에서 세션을 연다.
+- 사람이 `paseo send`로 보내면 기본으로 진행 중인 작업을 끊는다. `--behavior queue`는 에이전트가 보낼 때만 쓸 수 있어서, 키패드는 진행 중인 작업에 합류하는 `--behavior steer`로 보낸다.
+- 새 워크스페이스의 상위는 만든 에이전트(`PASEO_AGENT_ID`)로 정해진다. `PASEO_WORKSPACE_ID`로는 바뀌지 않는다. 본부는 이 변수 없이 만들고, 총괄은 본부 대장이 만든다. 에이전트를 보관하면 그 에이전트가 띄운 하위 에이전트(`paseo.parent-agent-id`)도 함께 보관되고, 보관된 에이전트에 메시지를 보내면 다시 열린다. 워크스페이스를 보관해도 하위 워크스페이스는 함께 보관되지 않으니, 본부를 정리할 때 총괄도 따로 보관한다.
+- 기본 권한 모드의 Claude 대장은 변수가 들어간 셸 명령에 허락을 구한다. 이 요청이 생기면 그 대장의 키가 노랗게 켜진다. `paseo permit allow <agentId> <requestId>`로 처리한다(13번 키).
+- Claude Code는 폴더별로 메모리를 저장하면서 영문이 아닌 글자를 `-`로 바꾼다. 그래서 길이가 같은 한글 폴더 둘은 메모리를 같이 쓰게 된다. 본부 폴더 이름은 영문으로 짓고, 화면에 보이는 이름만 한글로 둔다.
+
+키패드는 paseo CLI를 최소한의 환경 변수로 실행한다. 에이전트 터미널에서 물려받은 `PASEO_*` 변수 때문에 키패드 메시지가 그 에이전트가 보낸 것처럼 기록됐기 때문이다. 기기 원래 키 입력은 Tartarus가 연결되자마자 막는다.
+
+에이전트용 Linear: `plugins/acp-tools`가 Linear 공식 MCP를 `bin/linear-mcp`로 실행한다. OAuth 대신 `~/.secrets.zsh`의 `LINEAR_API_KEY`로 인증해서, 비대화형 에이전트도 실행 엔진과 상관없이 쓸 수 있다. Claude Code는 플러그인 `acp-tools`로 불러오고(도구 `mcp__plugin_acp-tools_linear__*`, 설정 폴더마다 `claude plugin marketplace add <레포>`와 `claude plugin install acp-tools@agent-control-plane`로 설치), Codex는 `[mcp_servers.linear]`가 같은 스크립트를 가리킨다. Slack도 `bin/slack-mcp`로 같은 방식이다. 사내 Slack 앱의 사용자 토큰 `SLACK_USER_TOKEN`으로 Slack 공식 MCP에 붙는다. 앱에서 Slack MCP 사용을 켜고, 검색·읽기·`chat:write` 사용자 권한을 줘야 한다. 2026-12-01에 본 두 가지 문제를 피한다. 공용 계정의 claude.ai 커넥터가 세션 도중 끊기는 문제, 그리고 `~/.claude.json`의 Linear 설정을 실행 중인 다른 세션이 덮어쓰는 문제다.
+
+알려진 문제: `hs.reload()` 뒤에 Hammerspoon이 멈추거나 오류가 난 적이 두 번 있어, 설정을 바꿀 때는 앱을 재시작한다. `hs -c` 명령 안에서 `print`를 부르면 IPC 오류가 나서, 모듈은 `/tmp/tartarus-probe.log`에만 기록한다. 썸스틱으로 Paseo 세션을 넘기는 기능은 동작하지만 순서를 예측하기 어렵다.
 
 ## 6. Context collector
 
@@ -225,17 +277,17 @@ agent-control-plane/
 ## 11. Roadmap
 
 ### Phase 0 — Feasibility
-- [ ] Tartarus USB 연결 및 모든 물리 입력 확인
-- [ ] Hammerspoon `hs.razer` 로딩, 버튼 press/release, 휠, RGB 확인
-- [ ] 기본 입력 차단과 Karabiner 충돌 확인
-- [ ] Typeless 한국어 입력 및 트리거 검증
-- [ ] Paseo 설치, CLI/SDK/plugin/event/provider 지원 범위 확인
+- [x] Tartarus USB 연결 및 모든 물리 입력 확인
+- [x] Hammerspoon `hs.razer` 로딩, 버튼 press/release, 휠, RGB 확인
+- [x] 기본 입력 차단과 Karabiner 충돌 확인 (아직 Karabiner 불필요)
+- [x] 음성 입력(VoiceInk) 한국어 받아쓰기 및 트리거 검증
+- [x] Paseo CLI·이벤트·프로바이더 지원 확인 (CLI와 주기 조회로 충분, SDK·플러그인은 아직 불필요)
 
 ### Phase 1 — Input MVP
 - [ ] 8~10개 핵심 명령 및 레이어 설정
 - [ ] 음성 입력, 앱 전환, 업무 탐색 연동
 - [ ] RGB 레이어 피드백 및 안전한 기본 키맵
-- [ ] 설정 설치, 진단, 롤백 스크립트
+- [x] 설정 설치, 진단, 롤백 스크립트
 
 ### Phase 2 — Context and execution
 - [ ] 포인터 및 접근성 맥락 수집
@@ -259,14 +311,17 @@ agent-control-plane/
 
 ## 13. Getting started
 
-현재는 설계 단계로 설치 스크립트 및 플러그인이 구현되지 않았다. 초기 실험에 필요한 도구:
+아직 배포판은 없다. Mac에 Tartarus 키패드를 설정하는 방법:
 
 ```sh
-brew install --cask hammerspoon
-brew install --cask karabiner-elements
+scripts/install.sh   # Hammerspoon, ~/.hammerspoon/init.lua 링크, config/local/hammerspoon.lua 생성
+scripts/doctor.sh    # 읽기 전용 점검: 기기, 권한, 키 입력 차단, Paseo 대장, 받아쓰기
+scripts/rollback.sh  # 링크를 지우고 이전 init.lua 를 되돌린다
 ```
 
-Hammerspoon 단독으로 기기를 먼저 검증하고 Karabiner는 필요할 때 활성화한다. Paseo와 Typeless는 공식 배포 경로를 확인한 후 설치한다.
+기기마다 다른 값(Paseo `serverId`, 원격 `host`, 대장 목록)은 `config/local/hammerspoon.lua`에 둔다. `config/hammerspoon.example.lua`에서 만들어지고 Git에는 넣지 않는다. 대장은 Mac 한 대에서만 돌린다. 다른 Mac은 대장을 따로 띄우지 않고 `host`를 그 Mac의 Paseo로 지정해서, 대장의 기억이 한 곳에 모이게 한다. `paseo pair`로 받은 페어링 링크로 Paseo 중계 서버를 거쳐 연결한다(2026-12-01 Mac 두 대에서 확인). 링크는 Git이나 채팅에 남기지 않는다.
+
+`install.sh`는 찾은 Claude 설정 폴더마다(기본, `CLAUDE_CONFIG_DIR`, `~/.claude-config/*`, Orca 프로필) `acp-tools` 플러그인을 설치하고, Codex에 Linear·Slack을 등록한다. 먼저 `~/.secrets.zsh`에 `LINEAR_API_KEY`와 `SLACK_USER_TOKEN`을 넣는다. 사람이 해야 하는 일: Razer Synapse가 있으면 지우고, Hammerspoon에 손쉬운 사용 권한을 주고, 받아쓰기를 설정한다(VoiceInk, Whisper large-v3-turbo, 한국어, 실시간 받아쓰기 끔, Fn 단축키, MacBook 마이크). Paseo와 받아쓰기 앱은 공식 배포 경로로 설치한다.
 
 ## References
 

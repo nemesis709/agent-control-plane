@@ -1,0 +1,11 @@
+#!/bin/zsh
+# Linear's official MCP (https://mcp.linear.app/mcp) over stdio, authenticated
+# with a personal API key instead of OAuth, so non-interactive agents of any
+# runtime (Claude Code, Codex, Gemini CLI) can use it.
+# zsh loads ~/.zshenv, which sources ~/.secrets.zsh, where LINEAR_API_KEY lives.
+if [[ -z "$LINEAR_API_KEY" ]]; then
+  print -u2 "linear-mcp: LINEAR_API_KEY is not set (add it to ~/.secrets.zsh)"
+  exit 1
+fi
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+exec npx -y mcp-remote@latest https://mcp.linear.app/mcp --header "Authorization:Bearer ${LINEAR_API_KEY}"

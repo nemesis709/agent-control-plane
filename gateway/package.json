@@ -1,0 +1,16 @@
+{
+  "name": "acp-event-gateway",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types src/main.ts",
+    "bridge": "node --experimental-strip-types src/bridge.ts",
+    "test": "node --experimental-strip-types --test src/events.test.ts"
+  },
+  "dependencies": {
+    "@getpaseo/client": "*"
+  }
+}

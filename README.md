@@ -90,7 +90,19 @@ Keep business rules in a portable TypeScript core. Use Hammerspoon only for OS a
 
 ## Physical agent controller
 
-The initial hardware target is the Tartarus V2. Hammerspoon's [hs.razer](https://www.hammerspoon.org/docs/hs.razer.html) is the candidate device interface. Button events, wheel input, input suppression and per-key RGB must be validated on the actual device and macOS version.
+The initial hardware target is the Tartarus V2. Hammerspoon's [hs.razer](https://www.hammerspoon.org/docs/hs.razer.html) is the device interface.
+
+**Validated on hardware** (Tartarus V2, macOS 27.2, Hammerspoon 1.1.1, Razer Synapse uninstalled; probe in `macos/hammerspoon/tartarus_probe.lua`):
+
+- Keys 01–19 report as `"1"`–`"19"` and the thumb key as `"20"`; the thumbstick reports `Up`/`Down`/`Left`/`Right`, the wheel `Scroll Wheel` (`up`/`down` to scroll, `pressed`/`released` to click), and the mode key `Mode`.
+- `defaultKeyboardLayout(false)` stops the keys typing their factory characters. It works through a hidutil key mapping that outlives Hammerspoon, so the probe restores the factory layout on quit or reload.
+- Per-key RGB works through `backlightsCustom`, a 4×6 grid: keys 01–15 fill slots 1–5, 7–11 and 13–17; keys 16–19 are slots 19–22, the wheel slot 23 and the thumb key slot 24.
+- Each colour channel is effectively on or off: values between 0 and 1 render as 0, so orange shows as red. Use colours built from 0 and 1 only.
+- Holding the thumb key sends a synthetic Fn that Typeless and VoiceInk both accept as their push-to-talk shortcut. macOS Dictation did not respond to a synthetic double Control.
+- The key layout changed while using it; the current mapping is in the keypad table under Top-down operation.
+- Hammerspoon once stopped handling events at 99% CPU after a config reload and had to be force-quit. The cause is not yet known.
+
+**Voice input:** VoiceInk with Whisper large-v3-turbo running locally, language fixed to Korean, realtime transcription off, and replacements for English terms (Redis, Kafka). Parakeet and macOS Dictation mis-transcribed mixed Korean and English. Typeless handled it without setup but its free tier is limited to 2,000 words a week. Cleaning up dictation with a local model (Ollama, Gemma 4 E4B) was tested and dropped: errors come from speech recognition, which text cleanup cannot undo (see [docs/studies/2026-12-01-local-llm-dictation.md](docs/studies/2026-12-01-local-llm-dictation.md)).
 
 | Layer | Example actions |
 |---|---|
@@ -112,6 +124,46 @@ RGB is a feedback channel, not decoration:
 | Off | Idle |
 
 Provide equivalent on-screen status. Enable approval only when its target and scope are visible; require additional confirmation for high-risk actions.
+
+### Top-down operation (in use since 2026-11-30)
+
+The human talks only to HQ lead agents. Each HQ is a top-level Paseo workspace with an `AGENTS.md` describing its lead's role, delegation method and limits. Leads create their department workspaces and delegate; department leads create one session per Linear issue. The lead instructions and HQ folders are machine-local and stay out of this repository.
+
+| HQ | Lead | Below it |
+|---|---|---|
+| Secretary | Gathers mail, calendar, Slack and Linear; drafts but never sends | Other HQ leads, asked for status |
+| Moonshot | Delegates and reports | Planning, development, design and legal leads in moonshot-document; issue sessions in moonshot |
+
+Keypad (Hammerspoon modules in `macos/hammerspoon/`):
+
+| Control | Action |
+|---|---|
+| 01–05 | Session slots. Tap to open the slot's session; tap again on it to step through its descendants (by `paseo.parent-agent-id`) that wait for a decision, then back. Hold 1 s on an empty slot to pin the session on screen (white blink); hold on the slot's own session or outside Paseo to clear it (red blink, then off); a hold on an occupied slot from another session is refused (red blink, pin kept). The colour covers the session and all its descendants. 01 and 02 fall back to the secretary and Moonshot leads (labels `role=lead`, `hq`) until the slot is pinned or cleared; a cleared slot stays empty. Pins persist in `hs.settings` and clear only when their session is archived; a closed session, as after a daemon restart, keeps its pin |
+| Mode | Reserved for layer switching |
+| 06–09 | New tab, undo, window to the left or right half (Magnet shortcuts) |
+| 10 | Free |
+| 11–14 | Agreement scale for the session on screen: 11 no, 12 unsure, 13 yes, 14 no basis to judge. 11 and 13 deny or allow the session's pending permission when it has one; otherwise each key sends a fixed reply. The session on screen is found from the Paseo window title, which is the session name, and replies go through `paseo send` so the input box is never touched |
+| 15 | Close window or tab (Cmd+W) |
+| 20 (thumb) | Push-to-talk dictation |
+| 16–19 | Select all, copy, paste, Return |
+| Wheel | Click toggles Mission Control. Turning it switches apps: the first tick opens the Cmd+Tab switcher, each tick moves one app, and a 0.6 s pause picks it. The mouse handles scrolling |
+| Thumbstick | Per app: Slack channels and history, Chrome and Notion tabs, Outlook items and Mail/Calendar; in Paseo Up/Down walk all sessions and Left/Right move between the tabs on screen; elsewhere page and back/forward |
+
+Verified Paseo facts:
+
+- `paseo ls -g --json` gives `id`, `status` (running, idle, closed), `labels` and `workspaceId`; HQ leads carry `role=lead` and `hq=<name>`, one per HQ; a lead that hands over to a new session passes the labels on and marks itself `role=former-lead`; department leads carry `role=dept` and the same `hq`. A lead key opens the `role=lead` agent and shows the state of everything with its `hq` label.
+- `paseo permit ls --json` returns `[{ id, agentId, agentShortId, name, description }]`, so a pending decision maps to its agent.
+- A deep link `paseo://h/<serverId>/agent/<agentId>` opens a session in the Paseo app.
+- `paseo send` from a person interrupts the running turn by default. `--behavior queue` is only allowed from an agent, so the keypad sends with `--behavior steer`, which joins a running turn without cancelling it.
+- A new workspace's parent is the agent that created it (`PASEO_AGENT_ID`), not `PASEO_WORKSPACE_ID`. Create HQs without the variable and department workspaces from the HQ lead. Archiving an agent also archives the agents it started (its `paseo.parent-agent-id` children), and sending a message to an archived agent reopens it. Archiving a workspace does not archive its child workspaces, so archive department workspaces before or after their HQ.
+- Claude leads in the default mode ask permission for shell commands with variables; those requests turn the lead's key yellow. `paseo permit allow <agentId> <requestId>` resolves them (used from key 13).
+- Claude Code stores memory per folder and replaces non-ASCII characters with `-`, so two Korean folder names of the same length share one memory. HQ folders use ASCII names; titles stay Korean.
+
+The keypad runs the paseo CLI with a minimal environment: `PASEO_*` variables inherited from an agent terminal made keypad messages appear to come from that agent. Factory key output is suppressed as soon as the device attaches.
+
+Linear for agents: `plugins/acp-tools` runs Linear's official MCP through `bin/linear-mcp`, authenticated with `LINEAR_API_KEY` from `~/.secrets.zsh` instead of OAuth, so non-interactive agents of any runtime can use it. Claude Code loads it as the plugin `acp-tools` (tools `mcp__plugin_acp-tools_linear__*`; install with `claude plugin marketplace add <repo>` and `claude plugin install acp-tools@agent-control-plane` per config dir); Codex points `[mcp_servers.linear]` at the same script. Slack works the same way through `bin/slack-mcp`: Slack's official MCP with `SLACK_USER_TOKEN`, the user token of the internal Slack app, which needs Slack MCP access enabled on the app and the search, read and `chat:write` user scopes. It avoids two failures seen on 2026-12-01: claude.ai connectors dropping mid-session for the shared account, and Linear settings in `~/.claude.json` being overwritten by other running sessions.
+
+Known issues: `hs.reload()` twice left Hammerspoon hung or broken, so restart the app instead. Calling `print` inside `hs -c` commands raised IPC errors, so the modules log to `/tmp/tartarus-probe.log` only. Paseo session cycling with the thumbstick works but is hard to predict.
 
 ## Context-aware input
 
@@ -188,7 +240,7 @@ Potential MCP tools: `request_decision`, `get_task_context`, `request_spec_appro
 | OS | macOS first |
 | Hardware | Razer Tartarus V2 |
 | OS adapter | Hammerspoon, optional Karabiner-Elements |
-| Voice | Typeless; VoiceInk as an alternative |
+| Voice | VoiceInk (local Whisper large-v3-turbo); Typeless as an alternative |
 | Context | Accessibility API, screenshots, browser extension |
 | Runtime | Paseo; Orca as fallback |
 | Providers | Claude Code, Codex; Gemini/Grok exploratory |
@@ -233,18 +285,18 @@ Create directories as implementation requires them. Keep machine-specific paths,
 
 ### Phase 0 — Feasibility
 
-- [ ] Verify USB connection and physical inputs
-- [ ] Verify Hammerspoon button, wheel and RGB control
-- [ ] Check input suppression and Karabiner conflicts
-- [ ] Validate voice trigger and Korean dictation
-- [ ] Validate Paseo CLI, SDK, plugin, event and provider support
+- [x] Verify USB connection and physical inputs
+- [x] Verify Hammerspoon button, wheel and RGB control
+- [x] Check input suppression and Karabiner conflicts (Karabiner not needed so far)
+- [x] Validate voice trigger and Korean dictation
+- [x] Validate Paseo CLI, event and provider support (CLI with polling; SDK and plugins not needed yet)
 
 ### Phase 1 — Input MVP
 
 - [ ] Map core commands and layers
 - [ ] Integrate voice input, app switching and task navigation
 - [ ] Add RGB layer feedback and safe defaults
-- [ ] Create install, diagnostics and rollback scripts
+- [x] Create install, diagnostics and rollback scripts
 
 ### Phase 2 — Context and execution
 
@@ -264,15 +316,17 @@ Create directories as implementation requires them. Keep machine-specific paths,
 
 ## Getting started
 
-There is no installable release yet. For early macOS experiments:
+There is no release yet. To set up the Tartarus keypad on a Mac:
 
 ```sh
-brew install --cask hammerspoon
-# Optional, after checking Hammerspoon alone:
-brew install --cask karabiner-elements
+scripts/install.sh   # Hammerspoon, ~/.hammerspoon/init.lua link, config/local/hammerspoon.lua
+scripts/doctor.sh    # read-only checks: device, permissions, suppression, Paseo leads, dictation
+scripts/rollback.sh  # remove the link and restore the previous init.lua
 ```
 
-Install Paseo and your voice input tool from their official distribution channels. Do not grant unnecessary permissions.
+Machine-specific values (Paseo `serverId`, an optional remote `host`, the lead list) live in `config/local/hammerspoon.lua`, created from `config/hammerspoon.example.lua` and kept out of Git. Leads are meant to run on one Mac; another Mac points `host` at that Mac's Paseo daemon instead of starting its own leads, so lead memory stays in one place. This works over Paseo's relay with the pairing link from `paseo pair` (verified 2026-12-01 between two Macs); keep the link out of Git and chats.
+
+`install.sh` also installs the `acp-tools` plugin for every Claude config dir it finds (default, `CLAUDE_CONFIG_DIR`, `~/.claude-config/*`, Orca profiles) and registers Linear and Slack in Codex; put `LINEAR_API_KEY` and `SLACK_USER_TOKEN` in `~/.secrets.zsh` first. Steps left to the person: uninstall Razer Synapse if present, allow Hammerspoon under Accessibility, and set up dictation (VoiceInk with Whisper large-v3-turbo, Korean, realtime off, Fn shortcut, MacBook microphone). Install Paseo and the dictation app from their official channels. Do not grant unnecessary permissions.
 
 ## Security and recovery
 

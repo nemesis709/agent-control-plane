@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "linear": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/linear-mcp"
+    },
+    "slack": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/slack-mcp"
+    }
+  }
+}

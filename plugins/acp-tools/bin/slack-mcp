@@ -1,0 +1,12 @@
+#!/bin/zsh
+# Slack's official MCP (https://mcp.slack.com/mcp) over stdio, authenticated
+# with the user token (xoxp-) of the internal ACP Gateway Slack app, which has
+# Slack MCP access enabled. Acts as the person, so sending needs their approval
+# under each lead's instructions.
+# zsh loads ~/.zshenv, which sources ~/.secrets.zsh, where SLACK_USER_TOKEN lives.
+if [[ -z "$SLACK_USER_TOKEN" ]]; then
+  print -u2 "slack-mcp: SLACK_USER_TOKEN is not set (add it to ~/.secrets.zsh)"
+  exit 1
+fi
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+exec npx -y mcp-remote@latest https://mcp.slack.com/mcp --header "Authorization:Bearer ${SLACK_USER_TOKEN}"
