@@ -6,5 +6,6 @@ let package = Package(
   platforms: [.macOS(.v13)],
   targets: [
     .executableTarget(name: "tartarus-hid", path: "Sources/tartarus-hid"),
+    .executableTarget(name: "tartarus-control", path: "Sources/tartarus-control"),
   ]
 )
