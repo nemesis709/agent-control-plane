@@ -7,7 +7,9 @@
   - 2026-12-08 done, owner-confirmed on the device: per-key RGB through 90-byte feature reports on the mouse interface (no new USB connection per call, about 2 ms each), and suppression through hidutil UserKeyMapping on this ProductID as hs.razer does; IOHIDManager still reports the original usages (macos/native tartarus-control).
   - Razer device mode 0x03 answers success but does not stop factory key output; not used.
   - Open: once, a control handle went stale after about 2 minutes (kIOReturnBadArgument) and a fresh open worked; the helper must reopen on failure. Reconnect and sleep/wake not tested.
-- [ ] In the PoC, test input while another app holds Secure Event Input, and repeated RGB updates for USB connection leaks.
+- [x] In the PoC, test input while another app holds Secure Event Input (2026-12-08: blocked, 0 inputs in 25 s; native code does not avoid it).
+- [ ] Watch kCGSSessionSecureInputPID and show a distinct keypad colour (and name the holding app) while Secure Event Input blocks the keypad.
+- [ ] Repeat RGB updates over hours and confirm no USB connection growth.
 - [ ] Verify no normal keyboard interference and recovery after forced exit.
 - [ ] Port existing keymap, slots, voice, navigation and overlay with parity tests.
 - [ ] Harden TypeScript bridge: schema validation, bounded queues, freshness, exact permission target, reconnect and uncertainty handling.
