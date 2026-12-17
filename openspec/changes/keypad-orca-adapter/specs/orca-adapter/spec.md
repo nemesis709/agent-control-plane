@@ -1,0 +1,126 @@
+# Orca runtime adapter
+
+## ADDED Requirements
+
+### Requirement: Single selected runtime provider
+The keypad SHALL use exactly one configured runtime provider, paseo or orca, and SHALL use paseo when none is configured.
+
+#### Scenario: Provider switch
+- **WHEN** the configuration changes from orca to paseo and the keypad restarts
+- **THEN** keys and pins behave as before this change and no Orca command is issued
+
+### Requirement: Bot slots
+On Orca, keys 1, 2 and 3 SHALL be bound to configured bot ids and open that bot's Home Chat on tap.
+
+#### Scenario: Open a bot
+- **WHEN** key 1 is tapped while another view is on screen
+- **THEN** the Home Chat of the bot configured for key 1 opens and Orca comes to the front
+
+#### Scenario: Step to a waiting workspace
+- **WHEN** the key is tapped again while that bot's home is on screen and agents in its workspaces wait for a person
+- **THEN** the workspace whose agent has waited longest opens
+
+#### Scenario: Bot renamed
+- **WHEN** a bot is renamed in Orca
+- **THEN** its key still targets the same bot
+
+#### Scenario: Korean bot name or workspace path
+- **WHEN** a key targets a bot or workspace whose name or path contains Hangul
+- **THEN** it opens like any other
+
+#### Scenario: Orca not running
+- **WHEN** a slot is tapped while Orca is not running
+- **THEN** Orca is launched and nothing else is sent
+
+### Requirement: Pinned workspaces
+On Orca, holding key 4 or 5 SHALL pin the workspace on screen or clear the existing pin, and tapping it SHALL open the pinned workspace.
+
+#### Scenario: Pinned workspace removed
+- **WHEN** the pinned workspace no longer exists
+- **THEN** the key shows the unavailable colour and a tap opens nothing
+
+### Requirement: Thumbstick navigation
+While Orca is in front, the thumbstick SHALL move to the previous or next open chat or tab of the bot or workspace on screen with Left and Right, and to the previous or next workspace that has an agent with Up and Down. It SHALL NOT start a chat by moving.
+
+#### Scenario: Chats of one bot
+- **WHEN** a bot's home is on screen with two open chats and Right is pressed
+- **THEN** the other chat is shown
+
+#### Scenario: Workspace under a bot
+- **WHEN** a bot's home is on screen, the bot has a workspace with an agent and Down is pressed
+- **THEN** that workspace opens
+
+#### Scenario: Empty workspace
+- **WHEN** Up or Down is pressed and some workspaces have no agent
+- **THEN** those workspaces are skipped
+
+#### Scenario: Another app in front
+- **WHEN** another app is in front
+- **THEN** the thumbstick behaves as it does today for that app
+
+### Requirement: State colours
+Keys 1 to 5 SHALL show one state each, the first that applies of: unavailable, waiting for a person, failed and unread, finished and unread, working, nothing to show.
+
+#### Scenario: Worker waits
+- **WHEN** any agent in the bot's home or its workspaces is waiting or blocked
+- **THEN** the key is yellow
+
+#### Scenario: Bot answered while workers run
+- **WHEN** the Home Chat is finished and unread and a worker of that bot is working
+- **THEN** the key is green
+
+#### Scenario: Worker finished
+- **WHEN** a worker is finished and unread and the Home Chat has been read
+- **THEN** the key is not green
+
+#### Scenario: Turn stopped by the person
+- **WHEN** the Home Chat's last turn ended by interruption or cancellation
+- **THEN** the key is neither green nor red
+
+### Requirement: Honest stale state
+The keypad SHALL show the unavailable colour when its last successful read is older than 20 seconds, and SHALL NOT show old state as current.
+
+#### Scenario: Orca quits
+- **WHEN** Orca stops answering for more than 20 seconds
+- **THEN** keys 1 to 5 turn white, and return to real state after the next successful read
+
+#### Scenario: Keypad reconnected
+- **WHEN** the keypad is attached again, or the Mac wakes or is unlocked
+- **THEN** the current colours are sent again
+
+### Requirement: Typing only into the field in front
+On Orca, keys 6 and 11 to 14 SHALL type only while Orca is the front app and a chat composer has keyboard focus, and otherwise SHALL type nothing and say so.
+
+#### Scenario: Phrase inserted
+- **WHEN** key 13 is pressed with a chat composer focused
+- **THEN** its configured phrase is inserted once at the cursor, any draft is kept and nothing is submitted
+
+#### Scenario: Another app in front
+- **WHEN** key 6, 11, 12, 13 or 14 is pressed while another app is in front
+- **THEN** nothing is typed
+
+#### Scenario: Other field focused
+- **WHEN** the focused element is a terminal, an editor, a search field or cannot be read
+- **THEN** nothing is typed
+
+#### Scenario: Syllable still being composed
+- **WHEN** a phrase key is pressed while the last Korean syllable is unfinished
+- **THEN** the syllable is kept and the phrase follows it once
+
+#### Scenario: No suggestion to accept
+- **WHEN** key 6 is pressed and the composer shows no suggestion
+- **THEN** the composer keeps the keyboard focus and its text
+
+### Requirement: No answers in stage 1
+In stage 1 on Orca, the keypad SHALL NOT answer permission prompts or submit messages through its slot, decision or phrase keys.
+
+#### Scenario: Agent waiting in the background
+- **WHEN** an agent that is not on screen waits for permission and key 11 or 13 is pressed
+- **THEN** that agent receives nothing
+
+### Requirement: No private content in logs
+The keypad SHALL log only states, ids and counts from Orca.
+
+#### Scenario: Waiting agent with a pending command
+- **WHEN** an agent waits with a pending command
+- **THEN** the log contains its state but not the command, title or prompt

@@ -1,0 +1,30 @@
+# Tasks
+
+Done
+- [x] capability map, read-only command shapes, bot and Home Chat ids.
+- [x] approval spike on own test sessions (design.md Appendix A, B).
+- [x] import the Swift helper source as a baseline; it builds.
+- [x] stage 1 redesign from daily use.
+
+- [x] owner decisions and screen test (design.md Appendix C).
+
+Stage 1: movement, colour and decision phrases
+- [x] `KeypadCore` target: parse `worktree ps`, choose the colour per slot, choose the next target for a repeated tap, staleness. Unit tests with fixtures stripped of titles and messages.
+- [x] Provider protocol; today's Paseo code behind it with no behaviour change.
+- [x] Orca provider: poll every 5 s without overlap, 4 s timeout, poll after a key, pause while locked, absolute CLI path.
+- [x] Keys 1-5, thumbstick, key 6 Tab with focus recovery, key 10 new tab.
+- [x] Colours: white for stale, red for failure, blink for new yellow; resend an unsent frame; filter the lock screen and short secure input.
+- [x] Decision phrases 11-14, only with the chat composer focused, with the retry for an unfinished syllable. Unit tests for the focus decision.
+- [x] `provider` setting, default paseo, separate pins.
+- [ ] Measure CPU for one hour of polling.
+- [x] Owner on the device: moving with keys 1-3, pinning on 4 and 5, the thumbstick, phrases on 11-14, Tab on 6.
+- [ ] Not confirmed on the device yet: stepping to a waiting workspace, each colour, Orca quit and restart, unlock, unplug.
+
+Stage 2: acting on a session
+- [ ] Allow and deny by typing `1` and Escape into the focused Orca terminal; test on an own Claude Code terminal, including the Edit menu and no menu.
+- [ ] Mode jumps to the longest-waiting agent.
+- [ ] Look at a real question and a real permission in a chat; split the colours if the fields allow it.
+
+Stage 3
+- [ ] New task; second Mac via --environment; replace typing when Orca ships a public approval command.
+- [ ] After acceptance: remove the Paseo provider, bridge and Hammerspoon fallback, and make orca the default (owner approval first).
