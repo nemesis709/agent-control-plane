@@ -77,17 +77,23 @@ final class OrcaTests: XCTestCase {
     XCTAssertEqual(botState(bot, in: [], openQuestion: true), .unavailable)
   }
 
-  func testReadsOpenItemQuestions() {
-    func open(_ items: String) -> Bool? {
-      parseOpenQuestion(Data(#"{"ok":true,"result":{"items":[\#(items)]}}"#.utf8), now: Date(timeIntervalSince1970: 1000))
+  func testReadsOpenItemQuestionsLongestWaitFirst() {
+    func open(_ items: String) -> [Int]? {
+      parseOpenQuestions(Data(#"{"ok":true,"result":{"items":[\#(items)]}}"#.utf8), now: Date(timeIntervalSince1970: 1000))?.map(\.item)
     }
-    XCTAssertEqual(open(""), false)
-    XCTAssertEqual(open(#"{"status":"needs_you","snoozedUntil":null}"#), true)
-    XCTAssertEqual(open(#"{"status":"needs_you","snoozedUntil":1000001}"#), false)
-    XCTAssertEqual(open(#"{"status":"needs_you","snoozedUntil":999999}"#), true)
-    XCTAssertEqual(open(#"{"status":"in_progress","snoozedUntil":null}"#), false)
-    XCTAssertNil(parseOpenQuestion(Data(#"{"ok":false}"#.utf8)))
-    XCTAssertNil(parseOpenQuestion(Data()))
+    XCTAssertEqual(open(""), [])
+    XCTAssertEqual(open(#"{"number":7,"status":"needs_you","snoozedUntil":null}"#), [7])
+    XCTAssertEqual(open(#"{"number":7,"status":"needs_you","snoozedUntil":1000001}"#), [])
+    XCTAssertEqual(open(#"{"number":7,"status":"needs_you","snoozedUntil":999999}"#), [7])
+    XCTAssertEqual(open(#"{"number":7,"status":"in_progress","snoozedUntil":null}"#), [])
+    // Asked order, not item order, and by number: e99 is before e100.
+    XCTAssertEqual(open(#"""
+      {"number":1,"status":"needs_you"},
+      {"number":2,"status":"needs_you","question":{"eventId":"e100"},"lastEventId":"e101"},
+      {"number":3,"status":"needs_you","question":{"eventId":"e99"},"lastEventId":"e200"}
+      """#), [3, 2, 1])
+    XCTAssertNil(parseOpenQuestions(Data(#"{"ok":false}"#.utf8)))
+    XCTAssertNil(parseOpenQuestions(Data()))
   }
 
   func testHomeAnsweredWhileWorkersRunIsFinished() {
@@ -144,6 +150,27 @@ final class OrcaTests: XCTestCase {
     XCTAssertEqual(botTarget(bot, in: rows, onScreen: "early"), .workspace("late", terminalPane: nil))
     XCTAssertEqual(botTarget(bot, in: rows, onScreen: "late")?.workspaceId, "folder:b1")
     XCTAssertEqual(botTarget(bot, in: rows, onScreen: "busy")?.workspaceId, "folder:b1")
+  }
+
+  func testBotKeyStepsThroughItemsThenWaitingChatsThenHome() {
+    let rows = [home(bot), space("w", bot: "Alpha", [agent("s", "waiting", nil)])]
+    let old = OpenQuestion(item: 9, asked: 1), new = OpenQuestion(item: 2, asked: 5)
+    func press(_ onScreen: String?, _ shown: OpenQuestion? = nil, _ questions: [OpenQuestion]? = nil) -> Target? {
+      botTarget(bot, in: rows, questions: questions ?? [old, new], onScreen: onScreen, shown: shown)
+    }
+    func item(_ question: OpenQuestion) -> Target { .item(workspace: "folder:b1", bot: "b1", question: question) }
+    let homeChat = Target.homeChat(workspace: "folder:b1", bot: "b1", chat: "home-a")
+    XCTAssertEqual(press(nil), item(old))
+    XCTAssertEqual(press("somewhere"), item(old))
+    XCTAssertEqual(press("folder:b1", old), item(new))
+    XCTAssertEqual(press("folder:b1", new), .workspace("w", terminalPane: nil))
+    XCTAssertEqual(press("w"), homeChat)
+    XCTAssertEqual(press("folder:b1"), item(old))
+    // The shown item was answered meanwhile.
+    XCTAssertEqual(press("folder:b1", old, [new]), item(new))
+    XCTAssertEqual(press("folder:b1", new, []), .workspace("w", terminalPane: nil))
+    XCTAssertEqual(botTarget(bot, in: [home(bot)], questions: [old], onScreen: "folder:b1", shown: old), homeChat)
+    XCTAssertEqual(botTarget(bot, in: [], questions: [old], onScreen: nil), .item(workspace: nil, bot: "b1", question: old))
   }
 
   func testWalkSkipsEmptyAndUnopenableWorkspaces() {

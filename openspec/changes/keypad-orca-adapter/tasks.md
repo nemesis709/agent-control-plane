@@ -24,11 +24,18 @@ Open questions in yellow (branch on top of stage 1)
 - [x] Check what can be read: chat cards in `worktree ps`, item questions in `bot item list`, `bot asks` not from outside.
 - [x] Item questions turn keys 1-3 yellow, over working, until answered or snoozed. Unit tests; run without the keypad; CPU measured.
 - [ ] Owner on the device: the key is yellow with an open item question, stays after reading, and clears after the answer.
-- [ ] Owner decides on number keys for question cards (design.md, study).
+- [x] Owner decided: Mode with 1-4 answers the question on screen; bot keys open waiting items.
+
+Answering and opening questions (same branch, not pushed)
+- [x] Find the marks of both question kinds in the accessibility tree.
+- [x] Mode with 1-4: check, count limit, notices, no leak into movement. Unit tests; tried on an own chat question.
+- [x] Keys 1-3 open waiting items, longest wait first, then waiting chats, then home. Unit tests; item link and the round tried on screen.
+- [ ] Owner on the device: Mode with 1-4 on a chat question and on an item question, and the round of a bot key.
+- [ ] Owner decides whether the helper may focus the item it opened.
 
 Stage 2: acting on a session
 - [ ] Allow and deny by typing `1` and Escape into the focused Orca terminal; test on an own Claude Code terminal, including the Edit menu and no menu.
-- [ ] Mode jumps to the longest-waiting agent.
+- [ ] Jump to the longest-waiting agent (key to be chosen).
 - [ ] Look at a real question and a real permission in a chat; split the colours if the fields allow it.
 
 Stage 3

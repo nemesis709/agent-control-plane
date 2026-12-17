@@ -65,16 +65,25 @@ public func parseHomeChat(_ data: Data) -> String? {
   return chats.first { $0["home"] as? Bool == true && $0["closed"] as? Bool != true }?["id"] as? String
 }
 
-// `orca bot item list --bot <id> --status needs-you --json`: whether an item
-// asks the person something. A snoozed item was put off by the person, so it
-// does not count until its time (ms).
-public func parseOpenQuestion(_ data: Data, now: Date = Date()) -> Bool? {
+// An item that waits for the person. `asked` is the number of the event that
+// asked; events are numbered in order, so a smaller one has waited longer.
+public struct OpenQuestion: Equatable {
+  public let item: Int, asked: Int
+  public init(item: Int, asked: Int) { self.item = item; self.asked = asked }
+}
+
+// `orca bot item list --bot <id> --status needs-you --json`: the items that wait
+// for the person, longest wait first. A snoozed item was put off by the person,
+// so it does not count until its time (ms).
+public func parseOpenQuestions(_ data: Data, now: Date = Date()) -> [OpenQuestion]? {
   guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], root["ok"] as? Bool == true,
         let items = (root["result"] as? [String: Any])?["items"] as? [[String: Any]] else { return nil }
-  return items.contains { item in
-    item["status"] as? String == "needs_you"
-      && ((item["snoozedUntil"] as? NSNumber)?.doubleValue ?? 0) <= now.timeIntervalSince1970 * 1000
-  }
+  return items.compactMap { item -> OpenQuestion? in
+    guard item["status"] as? String == "needs_you", let number = (item["number"] as? NSNumber)?.intValue,
+          ((item["snoozedUntil"] as? NSNumber)?.doubleValue ?? 0) <= now.timeIntervalSince1970 * 1000 else { return nil }
+    let event = (item["question"] as? [String: Any])?["eventId"] as? String ?? item["lastEventId"] as? String
+    return OpenQuestion(item: number, asked: event.flatMap { Int($0.dropFirst()) } ?? .max)
+  }.sorted { ($0.asked, $0.item) < ($1.asked, $1.item) }
 }
 
 // `orca terminal list --json`: the handle of the terminal with this pane key,
