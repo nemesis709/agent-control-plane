@@ -26,5 +26,5 @@ private func read(_ element: AXUIElement, focused: CFTypeRef?) -> ScreenNode {
   return ScreenNode(
     role: values[0] as? String ?? "", classes: values[1] as? [String] ?? [], text: value.isEmpty ? values[3] as? String ?? "" : value,
     enabled: values[4] as? Bool ?? true, focused: focused.map { CFEqual($0, element) } ?? false,
-    children: (values[5] as? [AXUIElement] ?? []).map { read($0, focused: focused) })
+    children: (values[5] as? [AXUIElement] ?? []).map { read($0, focused: focused) }, element: element)
 }

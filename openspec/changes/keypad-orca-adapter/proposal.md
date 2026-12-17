@@ -10,7 +10,7 @@ Daily use supports this: slots and the thumbstick are the keys that matter, and 
 ## Stages
 - **Stage 1, movement and colour:** keys 1-3 open the Home Chats of three configured bots, a second tap steps to the bot's workspaces where an agent waits; keys 4-5 hold a pinned workspace; the thumbstick moves between tabs and workspaces; keys 1-5 show state. Keys 11-14 insert a decision phrase (reject, hold, approve, N/A) into the chat composer in front without sending, key 6 accepts the composer's suggestion, and new tab moves from 6 to 10.
 - **Stage 2, acting on a session:** allow and deny by typing `1` or Escape into the Orca terminal in front (owner idea, replaces guarded option H), a key to jump to the longest-waiting agent.
-- **After stage 1 (owner decisions):** Mode held with 1-4 chooses an option of the question on screen, and keys 1-3 open the bot's item that waits for the person before its Home Chat.
+- **After stage 1 (owner decisions):** Mode held with 1-4 chooses an option of the question on screen, and keys 1-3 open the bot's item that waits for the person before its Home Chat and give it the focus, so Mode with 1-4 works right away.
 - **Stage 3:** new task, second Mac, other hosts.
 
 ## Decisions
@@ -25,7 +25,7 @@ Daily use supports this: slots and the thumbstick are the keys that matter, and 
 ## Owner decisions
 Stage 1 goes ahead with the recommended choices: one yellow for every waiting state, blinking for its first 30 s; green above blue; phrases inserted but not sent. Keys: 11 reject, 12 hold, 13 approve, 14 N/A, 6 Tab, 10 new tab, 18 paste unchanged. Wording is in design.md.
 
-Still open: asking Orca for public commands to answer a permission and to open a worker chat. Whether the helper may move the focus to the item it opened, so that Mode with 1-4 always works right away (design.md, Focus after opening).
+Still open: asking Orca for public commands to answer a permission and to open a worker chat.
 
 ## Baseline
 Orca 1.4.312 and its CLI on one Mac. The Swift helper's source was not in the repository before; a commit of its own imports it so later changes can be reviewed.

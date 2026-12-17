@@ -343,10 +343,32 @@ final class OrcaControl: KeypadControl {
           let link = URL(string: "orca://bot/\(bot)?botItem=\(item)") else { finishOpen(false); return }
     let options = NSWorkspace.OpenConfiguration()
     options.activates = true
+    let started = Date()
     NSWorkspace.shared.open([link], withApplicationAt: app, configuration: options) { [weak self] _, error in
       // The link is taken at once but the item shows a little later; until then
       // an answer would still go to the question that was on screen before.
-      after(0.7) { self?.finishOpen(error == nil) }
+      after(0.7) {
+        guard let self else { return }
+        if error == nil { self.focusItem(item, openedAt: started) }
+        self.finishOpen(error == nil)
+      }
+    }
+  }
+
+  // Orca leaves the focus in the chat composer when an item pane was already
+  // open, and then Mode with 1-4 is refused. Only the item a bot key just opened
+  // gets the focus, and only when its number is the one on screen. Someone who
+  // started to type meanwhile keeps the cursor.
+  private func focusItem(_ item: Int, openedAt started: Date) {
+    guard nextOpen == nil, let window = frontWindow() else { log("item focus skipped"); return }
+    switch itemFocus(item, in: window) {
+    case .notShown: log("item focus not confirmed")
+    case .inPlace: log("item focus in place")
+    case .move(let pane):
+      let sinceKey = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+      guard let element = pane.element, orcaInFront, sinceKey > Date().timeIntervalSince(started) else { log("item focus left, typing"); return }
+      let result = AXUIElementSetAttributeValue(element as! AXUIElement, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+      log("item focus moved ok=\(result == .success)")
     }
   }
 

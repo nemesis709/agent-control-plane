@@ -162,6 +162,25 @@ On Orca, holding Mode and pressing 1, 2, 3 or 4 SHALL choose that option of the 
 - **WHEN** 1, 2, 3 or 4 is pressed without Mode while a question is on screen
 - **THEN** the key moves the view as usual and answers nothing
 
+### Requirement: Focus on the item just opened
+When a bot key has opened an item on Orca, the keypad SHALL move the keyboard focus to that item's pane, so that Mode with 1 to 4 can answer it. It SHALL do so only after confirming that the item on screen has the number just opened, and SHALL NOT move the focus for any other reason than a bot key opening an item.
+
+#### Scenario: Cursor was in the composer
+- **WHEN** a bot key opens an item while another item is open and the cursor is in the chat composer
+- **THEN** the focus moves to the item's pane and the composer keeps its text
+
+#### Scenario: Number not confirmed
+- **WHEN** the item on screen has another number, or its number cannot be read
+- **THEN** the focus stays where it is
+
+#### Scenario: Person types meanwhile
+- **WHEN** the person types on a keyboard while the item is being opened
+- **THEN** the focus stays where it is
+
+#### Scenario: New question without a key press
+- **WHEN** polling finds a new waiting item
+- **THEN** neither the view nor the focus changes
+
 ### Requirement: No other answers
 Apart from Mode with 1 to 4, the keypad SHALL NOT answer questions or permission prompts or submit messages on Orca through its slot, decision or phrase keys.
 

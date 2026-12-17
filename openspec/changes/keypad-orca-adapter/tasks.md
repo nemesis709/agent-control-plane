@@ -31,7 +31,9 @@ Answering and opening questions (same branch, not pushed)
 - [x] Mode with 1-4: check, count limit, notices, no leak into movement. Unit tests; tried on an own chat question.
 - [x] Keys 1-3 open waiting items, longest wait first, then waiting chats, then home. Unit tests; item link and the round tried on screen.
 - [ ] Owner on the device: Mode with 1-4 on a chat question and on an item question, and the round of a bot key.
-- [ ] Owner decides whether the helper may focus the item it opened.
+- [x] Owner decided: a bot key that opened an item also moves the focus to it.
+- [x] Move the focus only after the number on screen is confirmed. Unit tests; tried on screen; draft and an open Hangul syllable kept.
+- [ ] Owner on the device: bot key, then Mode with 1-4 at once.
 
 Stage 2: acting on a session
 - [ ] Allow and deny by typing `1` and Escape into the focused Orca terminal; test on an own Claude Code terminal, including the Edit menu and no menu.

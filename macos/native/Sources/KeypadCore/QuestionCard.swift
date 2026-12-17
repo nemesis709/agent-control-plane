@@ -6,9 +6,10 @@ public struct ScreenNode {
   public var text: String  // its value, or its name when it has none
   public var enabled: Bool, focused: Bool
   public var children: [ScreenNode]
-  public init(role: String, classes: [String] = [], text: String = "", enabled: Bool = true, focused: Bool = false, children: [ScreenNode] = []) {
+  public var element: AnyObject?  // the live element, to act on this very node
+  public init(role: String, classes: [String] = [], text: String = "", enabled: Bool = true, focused: Bool = false, children: [ScreenNode] = [], element: AnyObject? = nil) {
     self.role = role; self.classes = classes; self.text = text
-    self.enabled = enabled; self.focused = focused; self.children = children
+    self.enabled = enabled; self.focused = focused; self.children = children; self.element = element
   }
 
   func all(where match: (ScreenNode) -> Bool) -> [ScreenNode] {
@@ -61,6 +62,23 @@ public func checkQuestion(_ window: ScreenNode) -> QuestionCheck {
   guard onPage || card.pane?.has(\.focused) == true else { return .focusElsewhere }
   guard card.options.allSatisfy(\.enabled) else { return .sending }
   return .options(card.options.count)
+}
+
+public enum ItemFocus {
+  case notShown  // the item is not certainly the one on screen
+  case inPlace  // its pane already takes the digits
+  case move(ScreenNode)  // the pane to focus
+}
+
+// Where the focus has to go for a digit to reach the item that was just opened.
+// The pane names its item in its first heading, as "#12 Title". Any doubt, also
+// a second pane, counts as not shown.
+public func itemFocus(_ item: Int, in window: ScreenNode) -> ItemFocus {
+  let panes = window.all { $0.classes.contains(itemPane) }
+  guard panes.count == 1, let pane = panes.first, let title = pane.all(where: { $0.role == "AXHeading" }).first?.text,
+        title == "#\(item)" || title.hasPrefix("#\(item) ") else { return .notShown }
+  guard let focus = pane.all(where: \.focused).last, !editable.contains(focus.role) else { return .move(pane) }
+  return .inPlace
 }
 
 // Mode held turns keys 1-4 into answers. Such a key belongs to the answer until

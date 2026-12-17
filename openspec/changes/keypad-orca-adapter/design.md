@@ -151,7 +151,12 @@ A bot key opens the bot's item that waits for the person instead of the Home Cha
 
 There is no CLI command that shows an item, so the helper opens Orca's own link `orca://bot/<bot id>?botItem=<number>`, addressed to Orca. The link is read from Orca's bundle and is not in its help. It reports success before the item shows, so the helper counts the view as opening for 0.7 s and takes no answer meanwhile.
 
-**Focus after opening.** If the item pane was not open, it gets the focus and Mode + 1-4 works at once. If an item pane was already open in that bot's home and the focus was or lands in the chat composer, it stays there; the digit would be typed into the composer, so the helper refuses and asks to click the question first. It does not click or move the focus itself.
+**Focus after opening (owner decision).** If the item pane was not open, Orca gives it the focus. If one was already open and the focus was or lands in the chat composer, Orca leaves it there and a digit would go into the composer. So when a bot key has opened an item, the helper moves the focus to that item's pane, once, at the end of the 0.7 s. Polling, pins, the thumbstick and opening a home or a chat never move it. It sets the focus through accessibility (`AXFocused` on `@container/item-pane`) and does not click. It moves only when all of this holds:
+- Orca is in front and no newer press waits to open something else.
+- Exactly one item pane is on screen, and its first heading starts with the number just opened ("#12 Title"). A number elsewhere, in a link or a comment, does not count.
+- No key was typed on a keyboard since the open started; whoever began to write keeps the cursor.
+
+Otherwise the focus stays where it is. The checks of Mode + 1-4 are unchanged and run again on every press, so an item that was not confirmed still gets no digit. The draft stays in the composer. A Hangul syllable still being composed is finished, not lost or doubled.
 
 ## Stage 2: approval
 - Terminal permission menu on keys 13 and 11, by typing as above. This replaces guarded option H; its guard is kept in Appendix B in case keys must ever answer a session that is not on screen.
@@ -202,6 +207,7 @@ Not verified:
 - Item questions on the device, and a real answer clearing the key. The provider code ran without the keypad: a bot with an open item was yellow and bots without were not; with a stand-in answer for one bot, yellow stayed through a failed read and cleared once the list was empty.
 - Reading the focused field right after Orca restarts; Orca may need accessibility switched on first.
 - Mode + 1-4 on the device itself, and a digit on an item question. There was no item question of our own to answer; the check was seen passing on one and the key behaviour is read from Orca's bundle.
+- The focus move on the device itself, the case where someone types while the item opens, and an open syllable together with a real item link. The syllable was tested in a chat without an item pane.
 - An item question with several choices, an item with several questions, an option with a preview, and two chats side by side. The check refuses when it sees two questions.
 - Whether the marks of the cards survive an Orca update.
 - Whether a blinking key is comfortable, and intermediate brightness on the native path.
@@ -256,6 +262,8 @@ Number keys and item links, with an own test chat; items were only opened and re
 | Digit 4 with three options; digit with the cursor in the answer field | Refused, nothing typed |
 | Item link from another workspace, with another item open, from the item list, and with another app in front | The item opened every time and Orca came to the front |
 | Focus after the link | On the item pane when it was closed before or already had the focus; otherwise in the chat composer |
+| Bot key with an item pane open and the cursor in a text field, twice (provider code without the keypad) | The focus went to the pane of the item just opened both times; for the one with choices the check then gave two options. The field kept its text. A different number on the same screen was not confirmed |
+| Focus moved away by accessibility while a Hangul syllable was open, three times, in an own test chat | "한글" and "한글한글" unchanged after coming back, "한글한글하" unchanged while away |
 | Bot key pressed three times for a bot with two waiting items, from another app | Older question, newer question, home; after visiting other bots it started at the older one again |
 
 Provider code without the keypad: the built `OrcaControl` ran in a harness that called its key handler.

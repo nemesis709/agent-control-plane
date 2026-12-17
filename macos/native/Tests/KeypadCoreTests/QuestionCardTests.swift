@@ -50,6 +50,32 @@ final class QuestionCardTests: XCTestCase {
     XCTAssertEqual(checkQuestion(page([chat(options: 3, focused: true, enabled: false)])), .sending)
   }
 
+  func testOpenedItemGetsTheFocusOnlyWhenItsNumberIsOnScreen() {
+    func pane(_ title: String, focused: Bool = false, field: Bool = false) -> ScreenNode {
+      node("AXGroup", ["@container/item-pane"], focused: focused, [
+        node("AXGroup", [], [text("#9"), ScreenNode(role: "AXHeading", text: title)]),
+        ScreenNode(role: "AXHeading", text: "#9 in a comment"), node("AXTextArea", [], focused: field),
+      ])
+    }
+    func result(_ nodes: ScreenNode...) -> String {
+      switch itemFocus(12, in: page(nodes)) {
+      case .notShown: return "not shown"
+      case .inPlace: return "in place"
+      case .move(let pane): return pane.classes.contains("@container/item-pane") ? "move" : "wrong node"
+      }
+    }
+    let composer = node("AXTextArea", ["ProseMirror"], focused: true)
+    XCTAssertEqual(result(composer, pane("#12 Title")), "move")
+    XCTAssertEqual(result(pane("#12")), "move")
+    XCTAssertEqual(result(pane("#12 Title", field: true)), "move")
+    XCTAssertEqual(result(pane("#12 Title", focused: true)), "in place")
+    XCTAssertEqual(result(composer, pane("#9 Title")), "not shown")
+    XCTAssertEqual(result(composer, pane("#123 Title")), "not shown")
+    XCTAssertEqual(result(composer, pane("Title #12")), "not shown")
+    XCTAssertEqual(result(composer), "not shown")
+    XCTAssertEqual(result(pane("#12 Title"), pane("#12 Title")), "not shown")
+  }
+
   func testModeTurnsOneToFourIntoAnswersAndKeepsTheirReleases() {
     var chord = AnswerChord()
     XCTAssertEqual(chord.step("4", "pressed"), .pass)
