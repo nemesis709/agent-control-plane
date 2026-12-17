@@ -11,7 +11,7 @@ final class OrcaControl: KeypadControl {
   static let bundleId = "com.stablyai.orca"
   static let pinsKey = "agentControlPlane.slots.orca"
   let pinButtons = ["4", "5"]
-  let holdSeconds = 1.0, pollSeconds = 5.0, staleSeconds = 20.0
+  let holdSeconds = 1.0, pollSeconds = 5.0, questionSeconds = 15.0, staleSeconds = 20.0
   let blinkSeconds = 30.0, secureInputSeconds = 3.0
   let colors: [SlotState: RGB] = [
     .unavailable: RGB(r: 255, g: 255, b: 255),
@@ -33,6 +33,7 @@ final class OrcaControl: KeypadControl {
   private var timers: [Timer] = []
 
   private var bots: [String: OrcaBot] = [:]  // by bot id
+  private var openQuestions: Set<String> = []  // bot ids with an unanswered item question
   private var workspaces: [OrcaWorkspace] = []
   private var lastGoodPoll = Date.distantPast
   private var workspacesReadAt = Date.distantPast  // when the shown poll started
@@ -70,6 +71,7 @@ final class OrcaControl: KeypadControl {
     device.onButton = { [weak self] name, action in self?.onButton(name, action) }
     device.onAttach = { [weak self] in self?.resume() }
     every(pollSeconds) { [weak self] in self?.poll(); self?.resendFrame() }
+    every(questionSeconds) { [weak self] in self?.readQuestions() }
     every(60) { [weak self] in self?.refreshBots() }
     every(0.5) { [weak self] in self?.tick() }
     NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -79,6 +81,7 @@ final class OrcaControl: KeypadControl {
     if !canListen { notice.show("키패드를 읽을 수 없어. 시스템 설정에서 ACP Keypad의 입력 모니터링을 켜줘", seconds: 6) }
     if botKeys.isEmpty { log("no bots in config/local/keypad.json") }
     refreshBots()
+    readQuestions()
     poll()
     render()
     log("started bots=\(botKeys.count) pins=\(pins.count)")
@@ -104,6 +107,7 @@ final class OrcaControl: KeypadControl {
     for button in waitingSince.keys { waitingSince[button] = Date() }
     render()
     refreshBots()
+    readQuestions()
     poll(again: true)
   }
 
@@ -451,11 +455,25 @@ final class OrcaControl: KeypadControl {
     }
   }
 
+  // Item questions are one command per bot, so they are read less often than
+  // `worktree ps`. A failed read keeps the last answer: dropping the yellow would
+  // hide a question nobody answered.
+  private func readQuestions() {
+    guard !locked, orcaRunning else { return }
+    for key in botKeys {
+      cli.run(["bot", "item", "list", "--bot", key.id, "--status", "needs-you", "--limit", "100", "--json"], timeout: 8) { [weak self] ok, out in
+        guard let self, ok, let open = parseOpenQuestion(Data(out.utf8)) else { return }
+        if open { self.openQuestions.insert(key.id) } else { self.openQuestions.remove(key.id) }
+        self.render()
+      }
+    }
+  }
+
   private func state(of button: String) -> SlotState {
     if !fresh { return .unavailable }
     if pinButtons.contains(button) { return pins[button].map { pinState($0, in: workspaces) } ?? .idle }
     guard let key = botKeys.first(where: { $0.button == button }), let bot = bots[key.id] else { return .unavailable }
-    return botState(bot, in: workspaces)
+    return botState(bot, in: workspaces, openQuestion: openQuestions.contains(key.id))
   }
 
   // A new yellow blinks for a while, because a steady one is easy to miss.

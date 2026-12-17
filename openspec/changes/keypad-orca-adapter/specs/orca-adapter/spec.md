@@ -65,6 +65,18 @@ Keys 1 to 5 SHALL show one state each, the first that applies of: unavailable, w
 - **WHEN** any agent in the bot's home or its workspaces is waiting or blocked
 - **THEN** the key is yellow
 
+#### Scenario: Open question on an item
+- **WHEN** a bot on key 1, 2 or 3 has an item that needs the person and is not snoozed
+- **THEN** its key is yellow, also after the chat or item has been read and while the bot or its workers are working
+
+#### Scenario: Question answered
+- **WHEN** the person answers the last open question of that bot and no agent waits
+- **THEN** the key shows its next state after the next read of the questions
+
+#### Scenario: Questions cannot be read
+- **WHEN** reading the questions fails while the rest of the state is current
+- **THEN** the key keeps the last known answer
+
 #### Scenario: Bot answered while workers run
 - **WHEN** the Home Chat is finished and unread and a worker of that bot is working
 - **THEN** the key is green

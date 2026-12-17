@@ -54,14 +54,19 @@ One source: `orca worktree ps --json`. Per agent it gives `state` (working, bloc
 | Priority | Condition | Colour |
 |---|---|---|
 | 1 | Last good poll older than 20 s, or the configured bot/pin is missing | White |
-| 2 | Any agent of the bot (home or its workspaces) is `waiting` or `blocked` | Yellow, blinking for the first 30 s, then steady |
+| 2 | Any agent of the bot (home or its workspaces) is `waiting` or `blocked`, or the bot has an item that needs the person | Yellow, blinking for the first 30 s, then steady |
 | 3 | Home Chat `done`, outcome `failure`, unread | Red |
 | 4 | Home Chat `done`, unread (outcome not interruption or cancellation) | Green |
 | 5 | Any agent of the bot is `working` | Blue |
 | 6 | Otherwise: read, stopped by the person, or no agent | Off |
 | All keys | Secure input by an app, longer than 3 s | Magenta, as today |
 
-- **A bot's question card does not turn the key yellow.** While a bot's home showed "1 needs you", `worktree ps` said `done`, `success`, unread: the key is green, and goes off once the chat is read even though the question is open. `orca bot asks` lists open questions but only to the bot itself. Yellow covers permission and input states of the agent only. A public way to read open questions is worth asking Orca for.
+- **Open questions are yellow (added after stage 1).** There are two kinds, read in two places:
+  - A question card in a chat: the agent is `waiting` in `worktree ps`, so stage 1 already shows it. Seen with an own test chat: the bot's key turned yellow, and cleared on a poll after the chat was closed.
+  - A question on a bot's item ("Needs you"): the Home Chat says `done`, so `worktree ps` does not show it. It is read with `orca bot item list --bot <id> --status needs-you`. An item the owner snoozed does not count until its time.
+  - `orca bot asks` is not used: outside the bot's own chat it refuses with "a bot lists only its own asks".
+- An open question keeps the key yellow after it is read, and over green, red and blue. **Working while a question is open is yellow**: the work goes on by itself, the answer does not. The price is that a question left open for days hides green and blue on that key, and a second cause of yellow does not blink again. Snoozing the item in Orca gives the key back.
+- Only keys 1-3 show item questions. A workspace or home pinned on 4 or 5 shows its agents only. The second tap still steps to waiting agents, not to the item.
 - "Waiting for a person" and "waiting for permission" share yellow. The CLI says `blocked` and `waiting` both mean a person is needed and that the choice depends on the agent, so the two words do not separate them. Splitting by `toolName`/`toolInput` is possible but unverified for chats.
 - Red and green look at the Home Chat only. Workers report to their bot, not to the person, and their unread marks stay, which would keep a key green for good. A pinned workspace counts all its agents.
 - Green is above blue, the reverse of today: a bot with any running worker would otherwise never show that it has answered.
@@ -70,6 +75,8 @@ One source: `orca worktree ps --json`. Per agent it gives `state` (working, bloc
 ## Stage 1: reading state
 - Poll every 5 s, one call at a time, with a 4 s timeout, plus once right after a key press. Three calls took 0.29 to 0.38 s and about 0.3 s of CPU each, so 5 s is about 6% of one core and 3 s about 10%. Turns shorter than 5 s may not show.
 - `orca bot list` and `orca bot chats --bot <name>` every 60 s for names and Home Chat ids; only id, name, home and closed are kept.
+- `orca bot item list` for the bots on keys 1-3 every 15 s, and on start, attach, wake and unlock. An answered item question clears at the next of these reads, so within about 15 s; a chat question within 5 s. A failed read keeps the last answer, because dropping the yellow would hide an open question.
+- Cost, helper and its commands together, two runs of 120 s each: 7.0 and 7.1% of one core without the item reads, 11.5 and 11.5% with them every 15 s. Every 5 s would add about 13 points instead of 4.4. Work inside Orca itself is not counted.
 - Stop polling while the screen is locked and poll once on unlock and wake.
 - No push. The `agent.status.changed` plugin event covers agents in terminal panes only, and a bot's agents are usually chats.
 - Only states, ids and counts are logged, never titles, prompts or `toolInput`.
@@ -102,6 +109,27 @@ One check, made on the key press: Orca is the front app, no slot is still openin
 **Tab** without a suggestion moves the focus to the attach button. The helper checks the focus afterwards and presses Shift+Tab when it left the composer.
 
 **Permission menu in a terminal (stage 2).** The `worktree ps` guard can go: it existed because the helper was choosing a target nobody might be looking at. What the person carries: `1` was "Yes" in every menu captured but is the first option of any other menu; Escape with no menu interrupts the running turn. It stays in stage 2 because agents that run as chats show no such menu.
+
+## Answering question cards with number keys (study; not implemented)
+Owner idea: let the keypad press the number keys Orca takes on a question. Read from the renderer bundle of Orca 1.4.312. No digit was pressed in a test.
+
+| | Question card in a chat | Question on an item | Menu in a terminal |
+|---|---|---|---|
+| Where the focus must be | Anywhere in that chat except an editable field | Inside the item pane, except an editable field | The terminal |
+| Cursor in the composer, with or without a draft | The digit is typed into the composer | The digit is typed into the field | Not applicable |
+| One choice | Selects, and 0.2 s later goes to the next question, or submits after the last one. Options with a preview are only focused and selected; Enter goes on | Sends at once | Confirms at once (seen in the spike) |
+| Several choices | The digit only toggles; Enter goes on or submits | The digit only toggles; sent separately | Not checked |
+| Several questions | One at a time; Left and Right move between them | Not checked | Not checked |
+| Order of options | As the bot wrote them | The recommended one is moved to the top | As the program wrote them |
+
+How the helper could know a digit will be taken: `worktree ps` (`waiting`) and the item list say a question exists, not that its card is on screen or has the keys. Only the accessibility tree can say that: Orca in front, the focused element not an editable field, and the card present (its group is labelled with the question, "…, 2 of 2" when there are several). One read of the whole tree took about 80 ms. A reliable mark of the card in that tree was not confirmed.
+
+Options:
+- 11-14 choose options 1-4 while a card takes digits. **Not recommended.** The keys already mean reject, hold, approve and N/A, and the order of options is not fixed. On an item the top option is the recommended one, so "reject" would send the bot's recommendation, at once and without undo. The same key would also change meaning with the focus, which the person cannot see on the keypad.
+- **Recommended: hold Mode and press 1-4 for options 1-4**, only while the check above passes, otherwise type nothing and say so. The numbers match the numbers on the card, 11-14 keep one meaning, and Mode has no use today. It takes the place of "jump to the longest-waiting agent" only if Mode cannot do both on tap and hold.
+- Before building it: confirm the mark of both cards in the accessibility tree, and try one choice, several choices and a composer draft on own questions, at a time the owner gives the screen.
+
+This would be the first key that submits something, so it needs the owner's decision and a change of the requirement "No answers in stage 1".
 
 ## Stage 2: approval, Mode
 - Terminal permission menu on keys 13 and 11, by typing as above. This replaces guarded option H; its guard is kept in Appendix B in case keys must ever answer a session that is not on screen.
@@ -148,7 +176,8 @@ Confirmed by the owner on the device: moving with keys 1-3, pinning on 4 and 5, 
 
 Not verified:
 - Orca quit and restart, unlock and unplug on the device.
-- A `waiting`, `blocked` or `failure` state from a chat. No live case was seen.
+- A `blocked` or `failure` state from a chat. `waiting` was seen with a question card.
+- Item questions on the device, and a real answer clearing the key. The provider code ran without the keypad: a bot with an open item was yellow and bots without were not; with a stand-in answer for one bot, yellow stayed through a failed read and cleared once the list was empty.
 - Reading the focused field right after Orca restarts; Orca may need accessibility switched on first.
 - Whether a blinking key is comfortable, and intermediate brightness on the native path.
 - CPU over an hour of 5 s polling.
@@ -187,7 +216,7 @@ Keys were typed only into a test chat and a test terminal made for this, both cl
 | Cmd+Shift+] on a bot home with two open chats | Moved from Home to the second chat, composer focused. With one open chat nothing moved |
 | Cmd+Shift+Up and Down | Wrap around the sidebar, skip workspaces under a bot and collapsed projects. Entering an empty workspace started a new empty chat there; closed afterwards |
 | Unread | A bot home was on screen but unread while another app was in front, and read once Orca was in front |
-| Question waiting in a bot chat | `done`, `success`, unread; not `waiting` |
+| Question waiting in a bot chat | `done`, `success`, unread; not `waiting`. Corrected later: this was most likely an item question; a question card in a chat is `waiting` |
 | `orca` in the keypad's environment | Not found by name on its PATH; `/Applications/Orca.app/Contents/Resources/bin/orca` works for `status`, `worktree ps`, `bot list` and `bot chats` |
 | Phrases for 11, 12, 13, 14 | Inserted whole, after a draft too, and not sent |
 | Phrase while a syllable is being composed | Lost: "하" stayed "하". After pressing Right first: "하승인해" |

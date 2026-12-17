@@ -20,6 +20,12 @@ Stage 1: movement, colour and decision phrases
 - [x] Owner on the device: moving with keys 1-3, pinning on 4 and 5, the thumbstick, phrases on 11-14, Tab on 6.
 - [ ] Not confirmed on the device yet: stepping to a waiting workspace, each colour, Orca quit and restart, unlock, unplug.
 
+Open questions in yellow (branch on top of stage 1)
+- [x] Check what can be read: chat cards in `worktree ps`, item questions in `bot item list`, `bot asks` not from outside.
+- [x] Item questions turn keys 1-3 yellow, over working, until answered or snoozed. Unit tests; run without the keypad; CPU measured.
+- [ ] Owner on the device: the key is yellow with an open item question, stays after reading, and clears after the answer.
+- [ ] Owner decides on number keys for question cards (design.md, study).
+
 Stage 2: acting on a session
 - [ ] Allow and deny by typing `1` and Escape into the focused Orca terminal; test on an own Claude Code terminal, including the Edit menu and no menu.
 - [ ] Mode jumps to the longest-waiting agent.

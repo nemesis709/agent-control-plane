@@ -24,7 +24,7 @@ Daily use supports this: slots and the thumbstick are the keys that matter, and 
 ## Owner decisions
 Stage 1 goes ahead with the recommended choices: one yellow for every waiting state, blinking for its first 30 s; green above blue; Mode empty; phrases inserted but not sent. Keys: 11 reject, 12 hold, 13 approve, 14 N/A, 6 Tab, 10 new tab, 18 paste unchanged. Wording is in design.md.
 
-Still open: asking Orca for public commands to answer a permission, open a worker chat and read a bot's open questions.
+Still open: asking Orca for public commands to answer a permission and to open a worker chat. Whether number keys on the keypad may answer question cards (design.md, study).
 
 ## Baseline
 Orca 1.4.312 and its CLI on one Mac. The Swift helper's source was not in the repository before; a commit of its own imports it so later changes can be reviewed.

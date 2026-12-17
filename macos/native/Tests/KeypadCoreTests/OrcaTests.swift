@@ -67,6 +67,29 @@ final class OrcaTests: XCTestCase {
     }
   }
 
+  func testOpenQuestionStaysYellowOverEverythingUntilAnswered() {
+    let read = [home(bot, [agent("home-a")])]
+    let answered = [home(bot, [agent("home-a", unread: true)])]
+    let working = [home(bot, [agent("home-a", "working", nil)]), space("w", bot: "Alpha", [agent("s", "working", nil)])]
+    for rows in [read, answered, working] { XCTAssertEqual(botState(bot, in: rows, openQuestion: true), .waiting) }
+    XCTAssertEqual(botState(bot, in: read), .idle)
+    XCTAssertEqual(botState(bot, in: working), .working)
+    XCTAssertEqual(botState(bot, in: [], openQuestion: true), .unavailable)
+  }
+
+  func testReadsOpenItemQuestions() {
+    func open(_ items: String) -> Bool? {
+      parseOpenQuestion(Data(#"{"ok":true,"result":{"items":[\#(items)]}}"#.utf8), now: Date(timeIntervalSince1970: 1000))
+    }
+    XCTAssertEqual(open(""), false)
+    XCTAssertEqual(open(#"{"status":"needs_you","snoozedUntil":null}"#), true)
+    XCTAssertEqual(open(#"{"status":"needs_you","snoozedUntil":1000001}"#), false)
+    XCTAssertEqual(open(#"{"status":"needs_you","snoozedUntil":999999}"#), true)
+    XCTAssertEqual(open(#"{"status":"in_progress","snoozedUntil":null}"#), false)
+    XCTAssertNil(parseOpenQuestion(Data(#"{"ok":false}"#.utf8)))
+    XCTAssertNil(parseOpenQuestion(Data()))
+  }
+
   func testHomeAnsweredWhileWorkersRunIsFinished() {
     let rows = [home(bot, [agent("home-a", unread: true)]), space("w", bot: "Alpha", [agent("s", "working", nil)])]
     XCTAssertEqual(botState(bot, in: rows), .finished)
