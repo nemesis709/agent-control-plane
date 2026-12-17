@@ -30,6 +30,19 @@ end
 
 local config = loadConfig() or {}
 
+-- Exactly one program owns the keypad. When config/local/keypad-owner says
+-- "native", the Swift helper (scripts/keypad-native.sh) owns it and these
+-- modules stay off.
+local ownerFile = io.open(repoDir .. "/config/local/keypad-owner")
+if ownerFile then
+  local owner = (ownerFile:read("*l") or ""):match("^%s*(.-)%s*$")
+  ownerFile:close()
+  if owner == "native" then
+    print("agent-control-plane: keypad owned by the native helper, modules not loaded")
+    return
+  end
+end
+
 tartarusProbe = require("tartarus_probe")
 tartarusProbe.start()
 
