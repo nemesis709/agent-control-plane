@@ -41,6 +41,8 @@ final class Tartarus {
   private var paintWork: DispatchWorkItem?
   private(set) var keyColors: [Int: RGB] = [:]
   private(set) var paints = 0
+  // The last frame did not reach the keypad; the Orca provider sends it again.
+  private(set) var unsent = false
   // All keys in one colour (Secure Input warning); nil shows keyColors.
   var override: RGB? { didSet { if override != oldValue { schedulePaint() } } }
 
@@ -197,7 +199,7 @@ final class Tartarus {
   }
 
   func paintNow() {
-    guard control != nil else { return }
+    guard control != nil else { unsent = true; return }
     var keyForSlot: [Int: Int] = [:]
     for key in 1...20 { keyForSlot[Self.slot(forKey: key)] = key }
     var ok = true
@@ -211,6 +213,7 @@ final class Tartarus {
       ok = send(report(0x0F, 0x03, args, size: 0x47)) && ok
     }
     ok = send(report(0x0F, 0x02, [0x00, 0x00, 0x08], size: 0x0C)) && ok
+    unsent = !ok
     paints += 1
     if !ok || paints % 100 == 0 { log("rgb paint ok=\(ok) paints=\(paints)") }
   }

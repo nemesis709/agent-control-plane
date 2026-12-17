@@ -11,6 +11,7 @@
 import AppKit
 import ApplicationServices
 import IOKit.hid
+import KeypadCore
 
 signal(SIGPIPE, SIG_IGN)
 let args = Array(CommandLine.arguments.dropFirst())
@@ -62,7 +63,8 @@ let paseoPath = config.paseoPath ?? firstExisting([
 let nodePath = config.nodePath ?? firstExisting(["/opt/homebrew/bin/node", "/usr/local/bin/node"])
 let bridgeScript = repo.appendingPathComponent("gateway/src/bridge.ts").path
 let sdkInstalled = FileManager.default.fileExists(atPath: repo.appendingPathComponent("gateway/node_modules/@getpaseo/client").path)
-let bridge = (nodePath != nil && sdkInstalled) ? Bridge(node: nodePath!, script: bridgeScript) : nil
+let provider = Provider(setting: config.provider)
+let bridge = (provider == .paseo && nodePath != nil && sdkInstalled) ? Bridge(node: nodePath!, script: bridgeScript) : nil
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
@@ -76,7 +78,15 @@ let trusted = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnr
 log("permissions listen=\(listen) post=\(post) accessibility=\(trusted)")
 
 let device = Tartarus()
-let control = Control(config: config, device: device, cli: PaseoCLI(path: paseoPath), bridge: bridge)
+let control: KeypadControl
+switch provider {
+case .paseo:
+  control = Control(config: config, device: device, cli: PaseoCLI(path: paseoPath), bridge: bridge)
+case .orca:
+  let orcaPath = config.orcaPath ?? "/Applications/Orca.app/Contents/Resources/bin/orca"
+  control = OrcaControl(config: config, device: device, cli: PaseoCLI(path: orcaPath, name: "orca", logsErrors: false, exactArguments: true))
+}
+log("provider=\(provider.rawValue)")
 control.start()
 let opened = device.start()
 log("hid open=0x\(String(UInt32(bitPattern: opened), radix: 16))")

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import IOKit
 
 // Log lines carry key names and states only, never typed text or prompts.
 let logURL = FileManager.default.homeDirectoryForCurrentUser
@@ -42,6 +43,33 @@ struct KeypadConfig: Decodable {
   var leads: [Lead]?
   var paseoPath: String?
   var nodePath: String?
+  // "paseo" (default) or "orca"; orca uses bots and orcaPath.
+  var provider: String?
+  var bots: [BotKey]?
+  var orcaPath: String?
+}
+
+struct BotKey: Decodable {
+  let button: String
+  let id: String
+}
+
+// What main.swift needs from a provider; exactly one runs.
+protocol KeypadControl: AnyObject {
+  func start()
+  func stop()
+  var debugState: String { get }
+}
+
+// The process that holds Secure Event Input, if any.
+func secureInputPID() -> Int32? {
+  let root = IORegistryGetRootEntry(kIOMainPortDefault)
+  guard let users = IORegistryEntryCreateCFProperty(root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0)?
+    .takeRetainedValue() as? [[String: Any]] else { return nil }
+  for user in users {
+    if let pid = user["kCGSSessionSecureInputPID"] as? Int, pid != 0 { return Int32(pid) }
+  }
+  return nil
 }
 
 // Only these variables reach the paseo CLI and the bridge, so PASEO_* values

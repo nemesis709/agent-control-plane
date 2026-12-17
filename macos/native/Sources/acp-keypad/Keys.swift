@@ -26,6 +26,17 @@ enum Keys {
     post(key, down: false, flags: flags)
   }
 
+  // Types text as one key event, without the clipboard.
+  static func type(_ text: String) {
+    let units = Array(text.utf16)
+    for down in [true, false] {
+      guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { return }
+      event.flags = []
+      event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+      event.post(tap: .cghidEventTap)
+    }
+  }
+
   // Voice trigger on the thumb key: a held Fn, the default shortcut of
   // Typeless and the one set in VoiceInk.
   static func voice(_ down: Bool) {

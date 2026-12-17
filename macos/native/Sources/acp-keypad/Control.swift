@@ -4,7 +4,7 @@ import ApplicationServices
 // Keys -> Paseo and Paseo state -> key colours, ported from agent_control.lua.
 // Paseo stays the runtime: this only sends text and permission answers for
 // the session on screen and reads agent state.
-final class Control {
+final class Control: KeypadControl {
   struct Slot { let button: String; let key: Int }
   struct Decision { let allow: Bool; let text: String }
 
@@ -130,16 +130,6 @@ final class Control {
       log("secure input off")
       device.override = nil
     }
-  }
-
-  private func secureInputPID() -> Int32? {
-    let root = IORegistryGetRootEntry(kIOMainPortDefault)
-    guard let users = IORegistryEntryCreateCFProperty(root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0)?
-      .takeRetainedValue() as? [[String: Any]] else { return nil }
-    for user in users {
-      if let pid = user["kCGSSessionSecureInputPID"] as? Int, pid != 0 { return Int32(pid) }
-    }
-    return nil
   }
 
   // Input ---------------------------------------------------------------------

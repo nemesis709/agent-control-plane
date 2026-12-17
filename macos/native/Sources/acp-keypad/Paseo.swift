@@ -1,4 +1,5 @@
 import Foundation
+import KeypadCore
 
 struct Agent {
   let id: String
@@ -30,22 +31,34 @@ func decodeArray(_ text: String) -> [[String: Any]]? {
 // queue. On failure the output holds stdout and stderr, so error codes such as
 // AGENT_NOT_FOUND can be matched.
 final class PaseoCLI {
-  let path: String
-  init(path: String) { self.path = path }
+  let path: String, name: String
+  // Off for Orca: its error text can name chats and workspaces.
+  let logsErrors: Bool
+  // Process decomposes Hangul in its arguments, and Orca then finds no bot or
+  // workspace of that name. Arguments go through stdin instead.
+  let exactArguments: Bool
+  init(path: String, name: String = "paseo", logsErrors: Bool = true, exactArguments: Bool = false) {
+    self.path = path; self.name = name; self.logsErrors = logsErrors; self.exactArguments = exactArguments
+  }
 
   func run(_ args: [String], timeout: Double = 20, _ done: ((Bool, String) -> Void)? = nil) {
     let p = Process()
-    p.executableURL = URL(fileURLWithPath: path)
-    p.arguments = args
+    let input = exactArguments ? Pipe() : nil
+    p.executableURL = URL(fileURLWithPath: exactArguments ? "/bin/sh" : path)
+    p.arguments = exactArguments ? exactArgumentsScript(path) : args
     p.environment = cleanEnvironment()
-    p.standardInput = FileHandle.nullDevice
+    p.standardInput = input ?? FileHandle.nullDevice
     let out = Pipe(), err = Pipe()
     p.standardOutput = out
     p.standardError = err
     DispatchQueue.global(qos: .userInitiated).async {
       do { try p.run() } catch {
-        DispatchQueue.main.async { log("error could not start paseo"); done?(false, "") }
+        DispatchQueue.main.async { log("error could not start \(self.name)"); done?(false, "") }
         return
+      }
+      if let input {
+        try? input.fileHandleForWriting.write(contentsOf: Data(shellQuoted(args).utf8))
+        try? input.fileHandleForWriting.close()
       }
       DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
       let stdout = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
@@ -53,7 +66,7 @@ final class PaseoCLI {
       p.waitUntilExit()
       let ok = p.terminationStatus == 0
       DispatchQueue.main.async {
-        if !ok { log("paseo \(args.first ?? "") exit=\(p.terminationStatus) \(stderr.prefix(200))") }
+        if !ok { log("\(self.name) \(args.first ?? "") exit=\(p.terminationStatus) \(self.logsErrors ? String(stderr.prefix(200)) : "")") }
         done?(ok, ok ? stdout : stdout + "\n" + stderr)
       }
     }

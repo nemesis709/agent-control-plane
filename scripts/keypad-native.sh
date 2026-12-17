@@ -4,6 +4,9 @@
 #   scripts/keypad-native.sh build        build, bundle and sign "ACP Keypad.app"
 #   scripts/keypad-native.sh native       make the Swift helper the keypad owner
 #   scripts/keypad-native.sh hammerspoon  give the keypad back to Hammerspoon (rollback)
+#   scripts/keypad-native.sh provider orca [bot names for keys 1 2 3]
+#                                         drive Orca; names only the first time
+#   scripts/keypad-native.sh provider paseo   drive Paseo again
 #   scripts/keypad-native.sh status       owner, LaunchAgent, Secure Input, last log lines
 #
 # Exactly one program owns the keypad. config/local/keypad-owner holds
@@ -23,6 +26,8 @@ DOMAIN="gui/$(id -u)"
 build() {
   (cd "$NATIVE" && swift build -c release --product acp-keypad)
   mkdir -p "$APP/Contents/MacOS"
+  # A new file, not an overwrite: the old one may be running.
+  rm -f "$BIN"
   cp "$NATIVE/.build/release/acp-keypad" "$BIN"
   cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -91,6 +96,40 @@ hammerspoon() {
   echo "keypad owner: hammerspoon"
 }
 
+# Changes the provider in the checkout the running keypad reads, which need not
+# be this one, and restarts the keypad.
+provider() {
+  local repo
+  repo=$(/usr/libexec/PlistBuddy -c "Print :ProgramArguments:2" "$PLIST")
+  /usr/bin/python3 -I - "$repo/config/local/keypad.json" "$@" <<'EOF'
+import json, os, subprocess, sys
+path, name, bots = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "", sys.argv[3:]
+if name not in ("orca", "paseo"):
+    sys.exit("provider must be orca or paseo")
+config = {}
+if os.path.exists(path):
+    with open(path) as f:
+        config = json.load(f)
+if name == "orca" and bots:
+    orca = config.get("orcaPath") or "/Applications/Orca.app/Contents/Resources/bin/orca"
+    out = subprocess.run([orca, "bot", "list", "--json"], capture_output=True, text=True, check=True).stdout
+    ids = {bot["name"]: bot["id"] for bot in json.loads(out)["result"]["bots"]}
+    missing = [bot for bot in bots if bot not in ids]
+    if missing or len(bots) > 3:
+        sys.exit("unknown bot or more than three: " + ", ".join(missing or bots))
+    config["bots"] = [{"button": str(i + 1), "id": ids[bot]} for i, bot in enumerate(bots)]
+if name == "orca" and not config.get("bots"):
+    sys.exit("name the bots for keys 1 2 3: provider orca <name> <name> <name>")
+config["provider"] = name
+with open(path + ".new", "w") as f:
+    json.dump(config, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+os.replace(path + ".new", path)
+EOF
+  launchctl kickstart -k "$DOMAIN/$LABEL"
+  echo "provider: $1 ($repo/config/local/keypad.json)"
+}
+
 state() {
   echo "owner: $(cat "$OWNER_FILE" 2>/dev/null || echo 'unset (hammerspoon)')"
   launchctl print "$DOMAIN/$LABEL" 2>/dev/null | grep -E '^\s+(state|pid|last exit code)' || echo "LaunchAgent: not loaded"
@@ -104,6 +143,7 @@ case "${1:-}" in
   build) build ;;
   native) native ;;
   hammerspoon) hammerspoon ;;
+  provider) shift; provider "$@" ;;
   status) state ;;
-  *) sed -n '2,10p' "$0"; exit 64 ;;
+  *) sed -n '2,13p' "$0"; exit 64 ;;
 esac
