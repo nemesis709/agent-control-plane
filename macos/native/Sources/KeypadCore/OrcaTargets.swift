@@ -2,12 +2,13 @@ import Foundation
 
 public enum Target: Equatable {
   case homeChat(workspace: String?, bot: String, chat: String)  // bot id
+  case item(workspace: String?, bot: String, question: OpenQuestion)
   // terminalPane: the waiting terminal agent to show once the workspace is open.
   case workspace(String, terminalPane: String?)
 
   public var workspaceId: String? {
     switch self {
-    case .homeChat(let workspace, _, _): return workspace
+    case .homeChat(let workspace, _, _), .item(let workspace, _, _): return workspace
     case .workspace(let id, _): return id
     }
   }
@@ -29,28 +30,37 @@ public func target(for workspace: OrcaWorkspace, bots: [OrcaBot]) -> Target? {
   return .workspace(workspace.id, terminalPane: waiting?.isTerminal == true ? waiting?.paneKey : nil)
 }
 
-// A bot key opens the Home Chat. Pressed again while that home is on screen it
-// steps through the bot's workspaces where an agent waits, longest wait first,
-// and then back home. onScreen is nil when Orca is not in front.
-public func botTarget(_ bot: OrcaBot, in workspaces: [OrcaWorkspace], onScreen: String?) -> Target? {
+// Each press of a bot key goes one step along: the items that wait for the
+// person, then the bot's workspaces where an agent waits, each longest wait
+// first, then the Home Chat, and round again. From anywhere else a press starts
+// at the first item, or at the Home Chat when no item waits.
+// onScreen is nil when Orca is not in front. shown is the item this key opened
+// last, as long as nothing else was opened since; Orca does not tell which item
+// is on screen.
+public func botTarget(_ bot: OrcaBot, in workspaces: [OrcaWorkspace], questions: [OpenQuestion] = [],
+                      onScreen: String?, shown: OpenQuestion? = nil) -> Target? {
   guard let chat = bot.homeChat else { return nil }
   let home = workspaces.first { $0.isBotHome && $0.bot == bot.name }
   let homeTarget = Target.homeChat(workspace: home?.id, bot: bot.id, chat: chat)
-  guard let onScreen, let home else { return homeTarget }
+  func item(_ question: OpenQuestion?) -> Target? { question.map { .item(workspace: home?.id, bot: bot.id, question: $0) } }
   let waiting = workspaces
     .filter { $0.bot == bot.name && !$0.isBotHome }
     .compactMap { workspace in firstWaiting(workspace).map { (workspace, $0.startedAt) } }
     .sorted { $0.1 < $1.1 }
-    .map(\.0)
-  let next: OrcaWorkspace?
+    .compactMap { target(for: $0.0, bots: [bot]) }
+  guard let onScreen, let home else { return item(questions.first) ?? homeTarget }
   if onScreen == home.id {
-    next = waiting.first
-  } else if let index = waiting.firstIndex(where: { $0.id == onScreen }), index + 1 < waiting.count {
-    next = waiting[index + 1]
-  } else {
-    next = nil
+    if let shown {
+      // The shown item may be answered by now; go on from where it stood.
+      let next = questions.first { ($0.asked, $0.item) > (shown.asked, shown.item) }
+      return item(next) ?? waiting.first ?? homeTarget
+    }
+    return item(questions.first) ?? waiting.first ?? homeTarget
   }
-  return next.flatMap { target(for: $0, bots: [bot]) } ?? homeTarget
+  if let index = waiting.firstIndex(where: { $0.workspaceId == onScreen }) {
+    return index + 1 < waiting.count ? waiting[index + 1] : homeTarget
+  }
+  return item(questions.first) ?? homeTarget
 }
 
 // The walk of the thumbstick: each bot's home and then its workspaces, then

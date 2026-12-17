@@ -5,13 +5,13 @@ import KeypadCore
 
 // Keys -> Orca and Orca state -> key colours
 // (openspec/changes/keypad-orca-adapter). Orca stays the runtime: this opens
-// views through the public CLI, polls `worktree ps` for state, and types only
-// into the composer the person is looking at.
+// views through the public CLI and Orca's own links, polls `worktree ps` for
+// state, and types only into the composer or question the person is looking at.
 final class OrcaControl: KeypadControl {
   static let bundleId = "com.stablyai.orca"
   static let pinsKey = "agentControlPlane.slots.orca"
   let pinButtons = ["4", "5"]
-  let holdSeconds = 1.0, pollSeconds = 5.0, staleSeconds = 20.0
+  let holdSeconds = 1.0, pollSeconds = 5.0, questionSeconds = 15.0, staleSeconds = 20.0
   let blinkSeconds = 30.0, secureInputSeconds = 3.0
   let colors: [SlotState: RGB] = [
     .unavailable: RGB(r: 255, g: 255, b: 255),
@@ -33,6 +33,7 @@ final class OrcaControl: KeypadControl {
   private var timers: [Timer] = []
 
   private var bots: [String: OrcaBot] = [:]  // by bot id
+  private var questions: [String: [OpenQuestion]] = [:]  // by bot id, longest wait first
   private var workspaces: [OrcaWorkspace] = []
   private var lastGoodPoll = Date.distantPast
   private var workspacesReadAt = Date.distantPast  // when the shown poll started
@@ -43,6 +44,7 @@ final class OrcaControl: KeypadControl {
   private var opening = false
   private var nextOpen: Target?
   private var opened: (workspace: String, at: Date)?
+  private var shownItem: (bot: String, question: OpenQuestion)?  // the last view opened, when it was an item
 
   private var states: [String: SlotState] = [:]
   private var waitingSince: [String: Date] = [:]
@@ -55,6 +57,7 @@ final class OrcaControl: KeypadControl {
   private var holder: (pid: Int32, since: Date)?
   private var holdWork: [String: DispatchWorkItem] = [:]
   private var typing = 0  // changes on every key press, so a late retry is dropped
+  private var chord = AnswerChord()
 
   init(config: KeypadConfig, device: Tartarus, cli: PaseoCLI) {
     self.device = device
@@ -70,6 +73,7 @@ final class OrcaControl: KeypadControl {
     device.onButton = { [weak self] name, action in self?.onButton(name, action) }
     device.onAttach = { [weak self] in self?.resume() }
     every(pollSeconds) { [weak self] in self?.poll(); self?.resendFrame() }
+    every(questionSeconds) { [weak self] in self?.readQuestions() }
     every(60) { [weak self] in self?.refreshBots() }
     every(0.5) { [weak self] in self?.tick() }
     NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -79,6 +83,7 @@ final class OrcaControl: KeypadControl {
     if !canListen { notice.show("키패드를 읽을 수 없어. 시스템 설정에서 ACP Keypad의 입력 모니터링을 켜줘", seconds: 6) }
     if botKeys.isEmpty { log("no bots in config/local/keypad.json") }
     refreshBots()
+    readQuestions()
     poll()
     render()
     log("started bots=\(botKeys.count) pins=\(pins.count)")
@@ -100,10 +105,12 @@ final class OrcaControl: KeypadControl {
   // state is old.
   private func resume() {
     device.suppress(true)
+    chord = AnswerChord()
     sent = [:]
     for button in waitingSince.keys { waitingSince[button] = Date() }
     render()
     refreshBots()
+    readQuestions()
     poll(again: true)
   }
 
@@ -133,6 +140,7 @@ final class OrcaControl: KeypadControl {
     guard device.override == nil, let holder, Date().timeIntervalSince(holder.since) > secureInputSeconds else { return }
     let name = app?.localizedName ?? "pid \(pid)"
     log("secure input on holder=\(name)")
+    chord = AnswerChord()  // a release of Mode may be lost now
     device.override = RGB(r: 255, g: 0, b: 255)
     notice.show("보안 입력 중이라 키패드가 막혔어: \(name)", seconds: 4)
   }
@@ -152,6 +160,11 @@ final class OrcaControl: KeypadControl {
   private func onButton(_ name: String, _ action: String) {
     log("event button=\(name) action=\(action)")
     if action == "pressed" { typing += 1 }
+    switch chord.step(name, action) {
+    case .answer(let number): answer(number); return
+    case .ignore: return
+    case .pass: break
+    }
     switch name {
     case "1", "2", "3":
       if action == "pressed" { openBot(name) }
@@ -213,7 +226,9 @@ final class OrcaControl: KeypadControl {
     guard let key = botKeys.first(where: { $0.button == button }) else { notice.show("이 키에 연결된 봇이 없어"); return }
     guard launchIfNeeded() else { return }
     // A Home Chat id stays valid, so it opens even on old state.
-    guard let bot = bots[key.id], let target = botTarget(bot, in: fresh ? workspaces : [], onScreen: orcaInFront ? onScreen : nil) else {
+    guard let bot = bots[key.id], let target = botTarget(
+      bot, in: fresh ? workspaces : [], questions: questions[key.id] ?? [], onScreen: orcaInFront ? onScreen : nil,
+      shown: shownItem?.bot == key.id ? shownItem?.question : nil) else {
       notice.show("봇의 홈 채팅을 찾지 못했어")
       refreshBots()
       return
@@ -291,6 +306,7 @@ final class OrcaControl: KeypadControl {
   private func open(_ target: Target) {
     bringOrcaForward()
     nextOpen = target
+    if case .item(_, let bot, let question) = target { shownItem = (bot, question) } else { shownItem = nil }
     opened = target.workspaceId.map { ($0, Date()) }
     if !opening { runNextOpen() }
   }
@@ -302,6 +318,9 @@ final class OrcaControl: KeypadControl {
     let args: [String]
     var pane: String?
     switch target {
+    case .item(_, let bot, let question):
+      openItem(question.item, of: bot)
+      return
     case .homeChat(_, let bot, let chat):
       args = ["bot", "chats", "open", chat, "--bot", bot, "--focus", "--json"]
     case .workspace(let id, let terminalPane):
@@ -318,6 +337,41 @@ final class OrcaControl: KeypadControl {
     }
   }
 
+  // The CLI has no command that shows an item; Orca's own link does.
+  private func openItem(_ item: Int, of bot: String) {
+    guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleId),
+          let link = URL(string: "orca://bot/\(bot)?botItem=\(item)") else { finishOpen(false); return }
+    let options = NSWorkspace.OpenConfiguration()
+    options.activates = true
+    let started = Date()
+    NSWorkspace.shared.open([link], withApplicationAt: app, configuration: options) { [weak self] _, error in
+      // The link is taken at once but the item shows a little later; until then
+      // an answer would still go to the question that was on screen before.
+      after(0.7) {
+        guard let self else { return }
+        if error == nil { self.focusItem(item, openedAt: started) }
+        self.finishOpen(error == nil)
+      }
+    }
+  }
+
+  // Orca leaves the focus in the chat composer when an item pane was already
+  // open, and then Mode with 1-4 is refused. Only the item a bot key just opened
+  // gets the focus, and only when its number is the one on screen. Someone who
+  // started to type meanwhile keeps the cursor.
+  private func focusItem(_ item: Int, openedAt started: Date) {
+    guard nextOpen == nil, let window = frontWindow() else { log("item focus skipped"); return }
+    switch itemFocus(item, in: window) {
+    case .notShown: log("item focus not confirmed")
+    case .inPlace: log("item focus in place")
+    case .move(let pane):
+      let sinceKey = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+      guard let element = pane.element, orcaInFront, sinceKey > Date().timeIntervalSince(started) else { log("item focus left, typing"); return }
+      let result = AXUIElementSetAttributeValue(element as! AXUIElement, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+      log("item focus moved ok=\(result == .success)")
+    }
+  }
+
   private func showTerminal(_ pane: String, _ done: @escaping () -> Void) {
     cli.run(["terminal", "list", "--json"], timeout: 8) { [weak self] ok, out in
       guard let self, ok, let handle = parseTerminalHandle(Data(out.utf8), paneKey: pane) else { done(); return }
@@ -331,10 +385,12 @@ final class OrcaControl: KeypadControl {
     if nextOpen != nil { runNextOpen(); return }
     if let workspace = opened?.workspace { opened = ok ? (workspace, Date()) : nil }
     if !ok {
+      shownItem = nil
       notice.show("Orca에서 열지 못했어")
       refreshBots()
     }
     poll(again: true)
+    readQuestions()
   }
 
   // Typing into the composer in front -----------------------------------------
@@ -400,6 +456,38 @@ final class OrcaControl: KeypadControl {
     }
   }
 
+  // Answering the question in front -------------------------------------------
+
+  // Mode with 1-4 presses the number Orca shows on that option. It submits, so
+  // it goes out only when the tree says one question on screen takes it now.
+  private func answer(_ number: Int) {
+    guard !opening else { notice.show("화면을 여는 중이야. 잠시 뒤 다시 눌러줘"); return }
+    guard orcaInFront, let window = frontWindow() else {
+      log("answer refused front=\(orcaInFront)")
+      notice.show("답할 질문이 화면에 없어")
+      return
+    }
+    let check = checkQuestion(window)
+    log("answer key=\(number) check=\(check)")
+    switch check {
+    case .options(let count) where number <= count:
+      Keys.stroke([], String(number))
+      after(1) { [weak self] in self?.readQuestions(); self?.poll(again: true) }
+    case .options(let count): notice.show(count == 0 ? "고를 선택지가 없어" : "선택지는 \(count)번까지야")
+    case .noCard: notice.show("답할 질문이 화면에 없어")
+    case .severalCards: notice.show("질문이 둘 이상 보여서 고르지 않았어")
+    case .cursorInField: notice.show("커서가 입력 칸에 있어. 질문 카드를 먼저 눌러줘")
+    case .focusElsewhere: notice.show("질문 카드를 먼저 눌러줘")
+    case .sending: notice.show("답을 보내는 중이야")
+    }
+  }
+
+  // Orca's focused window as the accessibility tree shows it at this moment.
+  private func frontWindow() -> ScreenNode? {
+    guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == Self.bundleId else { return nil }
+    return readFocusedWindow(of: app.processIdentifier)
+  }
+
   // State ---------------------------------------------------------------------
 
   // again: the state was changed just now, so a poll already running is not
@@ -451,11 +539,25 @@ final class OrcaControl: KeypadControl {
     }
   }
 
+  // Item questions are one command per bot, so they are read less often than
+  // `worktree ps`. A failed read keeps the last answer: dropping the yellow would
+  // hide a question nobody answered.
+  private func readQuestions() {
+    guard !locked, orcaRunning else { return }
+    for key in botKeys {
+      cli.run(["bot", "item", "list", "--bot", key.id, "--status", "needs-you", "--limit", "100", "--json"], timeout: 8) { [weak self] ok, out in
+        guard let self, ok, let open = parseOpenQuestions(Data(out.utf8)) else { return }
+        self.questions[key.id] = open
+        self.render()
+      }
+    }
+  }
+
   private func state(of button: String) -> SlotState {
     if !fresh { return .unavailable }
     if pinButtons.contains(button) { return pins[button].map { pinState($0, in: workspaces) } ?? .idle }
     guard let key = botKeys.first(where: { $0.button == button }), let bot = bots[key.id] else { return .unavailable }
-    return botState(bot, in: workspaces)
+    return botState(bot, in: workspaces, openQuestion: questions[key.id]?.isEmpty == false)
   }
 
   // A new yellow blinks for a while, because a steady one is easy to miss.

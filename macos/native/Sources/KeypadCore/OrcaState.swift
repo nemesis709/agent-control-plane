@@ -65,6 +65,27 @@ public func parseHomeChat(_ data: Data) -> String? {
   return chats.first { $0["home"] as? Bool == true && $0["closed"] as? Bool != true }?["id"] as? String
 }
 
+// An item that waits for the person. `asked` is the number of the event that
+// asked; events are numbered in order, so a smaller one has waited longer.
+public struct OpenQuestion: Equatable {
+  public let item: Int, asked: Int
+  public init(item: Int, asked: Int) { self.item = item; self.asked = asked }
+}
+
+// `orca bot item list --bot <id> --status needs-you --json`: the items that wait
+// for the person, longest wait first. A snoozed item was put off by the person,
+// so it does not count until its time (ms).
+public func parseOpenQuestions(_ data: Data, now: Date = Date()) -> [OpenQuestion]? {
+  guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], root["ok"] as? Bool == true,
+        let items = (root["result"] as? [String: Any])?["items"] as? [[String: Any]] else { return nil }
+  return items.compactMap { item -> OpenQuestion? in
+    guard item["status"] as? String == "needs_you", let number = (item["number"] as? NSNumber)?.intValue,
+          ((item["snoozedUntil"] as? NSNumber)?.doubleValue ?? 0) <= now.timeIntervalSince1970 * 1000 else { return nil }
+    let event = (item["question"] as? [String: Any])?["eventId"] as? String ?? item["lastEventId"] as? String
+    return OpenQuestion(item: number, asked: event.flatMap { Int($0.dropFirst()) } ?? .max)
+  }.sorted { ($0.asked, $0.item) < ($1.asked, $1.item) }
+}
+
 // `orca terminal list --json`: the handle of the terminal with this pane key,
 // only when exactly one matches.
 public func parseTerminalHandle(_ data: Data, paneKey: String) -> String? {
@@ -96,10 +117,13 @@ private func combine(all: [OrcaAgent], readable: [OrcaAgent]) -> SlotState {
 }
 
 // Workers report to their bot, so only the Home Chat can turn a bot's key
-// green or red; waiting and working cover its workspaces too.
-public func botState(_ bot: OrcaBot, in workspaces: [OrcaWorkspace]) -> SlotState {
+// green or red; waiting and working cover its workspaces too. A question card in
+// a chat is a waiting agent; one on an item is not in `worktree ps` and comes in
+// as openQuestion. It stays until answered, read or not, and over any work.
+public func botState(_ bot: OrcaBot, in workspaces: [OrcaWorkspace], openQuestion: Bool = false) -> SlotState {
   let family = workspaces.filter { $0.bot == bot.name }
   guard let homeChat = bot.homeChat, family.contains(where: \.isBotHome) else { return .unavailable }
+  if openQuestion { return .waiting }
   let all = family.flatMap(\.agents)
   return combine(all: all, readable: all.filter { $0.sessionId == homeChat })
 }

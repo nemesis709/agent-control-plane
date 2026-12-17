@@ -10,14 +10,26 @@ The keypad SHALL use exactly one configured runtime provider, paseo or orca, and
 - **THEN** keys and pins behave as before this change and no Orca command is issued
 
 ### Requirement: Bot slots
-On Orca, keys 1, 2 and 3 SHALL be bound to configured bot ids and open that bot's Home Chat on tap.
+On Orca, keys 1, 2 and 3 SHALL be bound to configured bot ids. A tap SHALL open the bot's item that waits for the person, or its Home Chat when no item waits. The view SHALL change only on a key press.
 
 #### Scenario: Open a bot
-- **WHEN** key 1 is tapped while another view is on screen
+- **WHEN** key 1 is tapped while another view is on screen and no item of that bot waits for the person
 - **THEN** the Home Chat of the bot configured for key 1 opens and Orca comes to the front
 
+#### Scenario: Item waits for an answer
+- **WHEN** the key is tapped while items of that bot wait for the person and are not snoozed
+- **THEN** the item whose question has waited longest opens, also when another item is on screen
+
+#### Scenario: Several items wait
+- **WHEN** the key is tapped repeatedly
+- **THEN** the waiting items open one after another, longest wait first, then the bot's workspaces where an agent waits, then the Home Chat, and then the first item again
+
+#### Scenario: New question arrives
+- **WHEN** a bot asks a new question and no key is pressed
+- **THEN** the view stays as it is
+
 #### Scenario: Step to a waiting workspace
-- **WHEN** the key is tapped again while that bot's home is on screen and agents in its workspaces wait for a person
+- **WHEN** the key is tapped again while that bot's home is on screen, no item is left in this round and agents in its workspaces wait for a person
 - **THEN** the workspace whose agent has waited longest opens
 
 #### Scenario: Bot renamed
@@ -65,6 +77,18 @@ Keys 1 to 5 SHALL show one state each, the first that applies of: unavailable, w
 - **WHEN** any agent in the bot's home or its workspaces is waiting or blocked
 - **THEN** the key is yellow
 
+#### Scenario: Open question on an item
+- **WHEN** a bot on key 1, 2 or 3 has an item that needs the person and is not snoozed
+- **THEN** its key is yellow, also after the chat or item has been read and while the bot or its workers are working
+
+#### Scenario: Question answered
+- **WHEN** the person answers the last open question of that bot and no agent waits
+- **THEN** the key shows its next state after the next read of the questions
+
+#### Scenario: Questions cannot be read
+- **WHEN** reading the questions fails while the rest of the state is current
+- **THEN** the key keeps the last known answer
+
 #### Scenario: Bot answered while workers run
 - **WHEN** the Home Chat is finished and unread and a worker of that bot is working
 - **THEN** the key is green
@@ -111,8 +135,54 @@ On Orca, keys 6 and 11 to 14 SHALL type only while Orca is the front app and a c
 - **WHEN** key 6 is pressed and the composer shows no suggestion
 - **THEN** the composer keeps the keyboard focus and its text
 
-### Requirement: No answers in stage 1
-In stage 1 on Orca, the keypad SHALL NOT answer permission prompts or submit messages through its slot, decision or phrase keys.
+### Requirement: Answering the question on screen
+On Orca, holding Mode and pressing 1, 2, 3 or 4 SHALL choose that option of the question on screen. It SHALL do so only while Orca is the front app, exactly one question is visible, the focus is in the pane of that question and not in an editable field, and the question has that many options. Otherwise it SHALL type nothing and say so.
+
+#### Scenario: Option chosen
+- **WHEN** a question with three options takes number keys and Mode with 2 is pressed
+- **THEN** its second option is chosen
+
+#### Scenario: Number above the options
+- **WHEN** the question has two options and Mode with 3 is pressed
+- **THEN** nothing is typed
+
+#### Scenario: Cursor in a field
+- **WHEN** the cursor is in the composer or in the field for another answer
+- **THEN** nothing is typed
+
+#### Scenario: Question not certain
+- **WHEN** no question or more than one is found on screen, or the focus is elsewhere
+- **THEN** nothing is typed
+
+#### Scenario: Mode released first
+- **WHEN** Mode is released before the number key
+- **THEN** releasing the number key opens and pins nothing
+
+#### Scenario: Without Mode
+- **WHEN** 1, 2, 3 or 4 is pressed without Mode while a question is on screen
+- **THEN** the key moves the view as usual and answers nothing
+
+### Requirement: Focus on the item just opened
+When a bot key has opened an item on Orca, the keypad SHALL move the keyboard focus to that item's pane, so that Mode with 1 to 4 can answer it. It SHALL do so only after confirming that the item on screen has the number just opened, and SHALL NOT move the focus for any other reason than a bot key opening an item.
+
+#### Scenario: Cursor was in the composer
+- **WHEN** a bot key opens an item while another item is open and the cursor is in the chat composer
+- **THEN** the focus moves to the item's pane and the composer keeps its text
+
+#### Scenario: Number not confirmed
+- **WHEN** the item on screen has another number, or its number cannot be read
+- **THEN** the focus stays where it is
+
+#### Scenario: Person types meanwhile
+- **WHEN** the person types on a keyboard while the item is being opened
+- **THEN** the focus stays where it is
+
+#### Scenario: New question without a key press
+- **WHEN** polling finds a new waiting item
+- **THEN** neither the view nor the focus changes
+
+### Requirement: No other answers
+Apart from Mode with 1 to 4, the keypad SHALL NOT answer questions or permission prompts or submit messages on Orca through its slot, decision or phrase keys.
 
 #### Scenario: Agent waiting in the background
 - **WHEN** an agent that is not on screen waits for permission and key 11 or 13 is pressed
