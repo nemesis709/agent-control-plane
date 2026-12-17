@@ -199,15 +199,15 @@ Measured: `orca worktree ps --json` 0.4-1.4 s per call, `orca agent list --json`
 ## Verified and not verified
 Verified read-only: the `worktree ps` fields and the outcome values in Orca's type definitions; call cost; `isActive` was on different workspaces in two samples, consistent with following focus; default shortcuts in Orca's renderer bundle and the local overrides; `runsInChatPrompt` set on the workspace shortcuts; the focused composer's AX role and classes. On own test sessions: Appendix A and B.
 
-Confirmed by the owner on the device: moving with keys 1-3, pinning on 4 and 5, the thumbstick, phrases on 11-14 and Tab on 6. The helper started with provider orca, with Input Monitoring and Accessibility still granted after the rebuild.
+Confirmed by the owner on the device: moving with keys 1-3, pinning on 4 and 5, the thumbstick, phrases on 11-14 and Tab on 6; later also yellow for an open question, a bot key opening the item to answer, and answering with Mode + 1-4. The helper started with provider orca, with Input Monitoring and Accessibility still granted after the rebuild.
 
 Not verified:
 - Orca quit and restart, unlock and unplug on the device.
 - A `blocked` or `failure` state from a chat. `waiting` was seen with a question card.
-- Item questions on the device, and a real answer clearing the key. The provider code ran without the keypad: a bot with an open item was yellow and bots without were not; with a stand-in answer for one bot, yellow stayed through a failed read and cleared once the list was empty.
+- On the device, one by one: yellow staying after reading and clearing after a real answer. The provider code ran without the keypad: a bot with an open item was yellow and bots without were not; with a stand-in answer for one bot, yellow stayed through a failed read and cleared once the list was empty.
 - Reading the focused field right after Orca restarts; Orca may need accessibility switched on first.
-- Mode + 1-4 on the device itself, and a digit on an item question. There was no item question of our own to answer; the check was seen passing on one and the key behaviour is read from Orca's bundle.
-- The focus move on the device itself, the case where someone types while the item opens, and an open syllable together with a real item link. The syllable was tested in a chat without an item pane.
+- Mode + 1-4 on a chat card and on an item question separately. The owner's confirmation does not say which kind it was; our own tests sent digits to a chat card only.
+- Mode + 1-4 at once after a bot key on the device, the case where someone types while the item opens, and an open syllable together with a real item link. The syllable was tested in a chat without an item pane.
 - An item question with several choices, an item with several questions, an option with a preview, and two chats side by side. The check refuses when it sees two questions.
 - Whether the marks of the cards survive an Orca update.
 - Whether a blinking key is comfortable, and intermediate brightness on the native path.
